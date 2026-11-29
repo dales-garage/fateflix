@@ -27,6 +27,7 @@ CI rejects newly discovered literal pins or manifest entries without ownership.
 | Dependency | Update mechanism |
 | --- | --- |
 | Native services, kernel patches, Python/Node libraries, build and documentation tools | Renovate refreshes the three Nixpkgs locks; host release channel, kernel series and interpreter compatibility remain reviewed choices |
+| Plex Media Server | The operator refreshes both Linux pins from the authenticated Plex Pass feed with `scripts/update-plex-pass.py` |
 | Notifiarr, Maintainerr, Whisparr v2, Caddy replace-response | Renovate discovers versions/commits; the trusted artifact helper generates source and dependency hashes |
 | Mylar3 and Stash | Renovate discovers container digests in `hosts/nixflix/containers.json` |
 | Apprise | Supplemental refresh resolves `docker.io/caronc/apprise:latest`, requires Linux amd64 and pins the registry's top-level digest |
@@ -45,6 +46,24 @@ This is an audit of repository-owned pins, not a vulnerability scanner or an
 inventory of live credentials, databases, media or remote service endpoints.
 Review intentional ownership rules when adding a dependency in an existing
 manual compatibility module; path ownership is not proof of runtime compatibility.
+
+## Plex Pass releases
+
+FateFlix uses the Nixpkgs Plex wrapper with a checksum-pinned Plex Pass package.
+Run the refresh below from a checkout. Enter the Plex owner's token when
+prompted, or pass `--preferences PATH` to read the token from a local Plex server
+whose preferences you can access.
+
+```console
+python3 scripts/update-plex-pass.py --dry-run
+python3 scripts/update-plex-pass.py
+git diff -- pkgs/plex-pass/sources.json
+```
+
+The refresh checks the account subscription and verifies both Linux downloads
+against the feed before updating the pin. Review the resulting change through
+the normal PR and Comin deployment workflow. Nix builds use the pinned public
+download URLs and SHA-256 hashes.
 
 ## Automatic hook
 

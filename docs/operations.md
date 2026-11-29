@@ -306,8 +306,9 @@ fixed. No driver reset, passthrough change or reboot is required for this probe
 change, and it does not alter Stash's streaming arguments or the conversion queue.
 
 These small synthetic tests do not establish HDR tone mapping, 4K throughput,
-client compatibility, or end-to-end AV1 fallback. Keep the existing stable Plex
-package, local transcode paths, memory limits and CIFS layout.
+client compatibility, or end-to-end AV1 fallback. The Plex package is pinned to a
+verified [Plex Pass release](dependency-updates.md#plex-pass-releases). Keep the
+local transcode paths, memory limits and CIFS layout.
 
 ## FateFlix Podman containers
 

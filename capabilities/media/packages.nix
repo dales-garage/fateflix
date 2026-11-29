@@ -29,7 +29,7 @@ in
     bazarr.package = media.bazarr.override { python3Packages = media.python313Packages; };
     tautulli.package = media.tautulli;
     audiobookshelf.package = media.audiobookshelf;
-    plex.package = media.plex;
+    plex.package = import ../../pkgs/plex-pass { pkgs = media; };
     # 3.5.1 updates the bundled Node runtime requirement without changing the
     # dependency lock. Use the fresh package set's patched Node 22 runtime.
     seerr.package =
