@@ -57,6 +57,14 @@ in
     # Daemon-side builders do not belong to the Comin client's cgroup. Bound
     # both paths; do not rely on a cap on Comin alone to contain Nix builds.
     systemd.services = {
+      plex = lib.mkIf (config.services.plex.enable or false) {
+        serviceConfig = {
+          # Keep a runaway transcoder below the shared media slice's budget.
+          MemoryMax = "4G";
+          CPUQuota = "250%";
+          OOMPolicy = "continue";
+        };
+      };
       nix-daemon = lib.mkIf config.nix.enable { serviceConfig.Slice = "nixflix-build.slice"; };
       # The native collector unit exists even when its automatic timer is off.
       nix-gc = lib.mkIf config.nix.enable { serviceConfig.Slice = "nixflix-build.slice"; };
