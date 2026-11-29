@@ -4,7 +4,7 @@
   "macAddress": "66:f3:5d:b3:84:5a",
   "routerAddress": "10.69.0.1",
   "publicNames": { "seerr": "seeme" },
-  "publicAuthServices": ["prowlarr", "readarr", "mylar3", "lidarr", "tautulli"],
+  "publicAuthServices": [],
   "publicServices": ["plex", "seerr", "prowlarr", "audiobookshelf", "readarr", "mylar3", "lidarr", "tautulli"],
   "services": {
     "homepage": 8082,
