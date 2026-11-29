@@ -73,14 +73,17 @@ All large managed workloads share `nixflix.slice`:
 
 | Child slice | Workloads | Existing child limits |
 | --- | --- | --- |
-| `nixflix-staging.slice` | Media services and OCI container payloads | 10 GiB high, 12 GiB max |
+| `nixflix-staging.slice` | Media services other than Plex and OCI container payloads | 10 GiB high, 12 GiB max |
+| `nixflix-playback.slice` | Plex and its transcoders | Plex service 5 GiB high, 6 GiB max |
 | `nixflix-processing.slice` | Import/policy workers and manual remux | Conversion worker 3 GiB, remux 768 MiB |
 | `nixflix-build.slice` | Comin evaluation, Nix daemon/build children, native manual/automatic GC unit | Shared parent ceiling |
 
-Plex and its transcoders share a 4 GiB hard memory limit and a 250% CPU
-quota (2.5 logical CPUs). If a Plex process exceeds the memory budget, the
-kernel can kill the offending process while systemd leaves the surviving
-processes in the service running. A stream can fail when it hits the limit.
+Plex and its transcoders share a 6 GiB hard memory limit and a 250% CPU
+quota (2.5 logical CPUs). At 5 GiB the kernel starts reclaiming and throttling
+within the Plex service. Plex's allocations count toward the aggregate
+workload budget through the playback slice. If Plex hits the hard limit,
+the kernel can kill a process while systemd leaves the surviving processes
+running. A stream can fail when it hits the limit.
 
 The historical `nixflix-staging.slice` name applies to both roles; it is not a
 second VM. Slice ancestry is encoded by systemd's hyphenated names. Child maxima
