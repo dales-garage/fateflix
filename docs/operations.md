@@ -173,8 +173,9 @@ pressure and Arr warnings do not change the core `healthy` calculation; NAS
 access itself remains a core check. `/health` still checks freshness, the boot
 and deployed generation, and build/deployment failures.
 
-Notifiarr's HTTP service checks watch the advisory endpoints through the
-existing account integration. During rollout verify that the account has
+Notifiarr watches `/health` and both capacity endpoints alongside its direct app
+checks. Arr advisories remain available through their loopback endpoints and in
+`health.json` for troubleshooting. During rollout verify that the account has
 problem **and recovery** notifications enabled and that actual messages arrive.
 Local endpoint success alone does not prove delivery. Test the notification
 path using an isolated HTTP fixture registered in the account, without filling

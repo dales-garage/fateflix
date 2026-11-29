@@ -137,6 +137,8 @@ in
         NoNewPrivileges = true;
       };
     };
+    # Application advisories remain in the health report; app availability is
+    # monitored by the direct Notifiarr checks and the aggregate health check.
     nixflix.notifiarr.settings.service = [
       {
         name = "nixflix-gitops";
@@ -160,14 +162,6 @@ in
         [
           "capacity-warning"
           "capacity-critical"
-          "sonarr"
-          "sonarr-4k"
-          "radarr"
-          "radarr-4k"
-          "lidarr"
-          "prowlarr"
-          "readarr"
-          "whisparr"
         ];
   };
 }
