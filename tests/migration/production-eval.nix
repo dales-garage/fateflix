@@ -23,6 +23,10 @@ let
 in
 assert cfg.fateflix.host.role == "production";
 assert cfg.services.plex.package.version == plexPass.version;
+assert cfg.systemd.services.plex.serviceConfig.KillMode == "mixed";
+assert pkgs.lib.hasInfix "stop-plex.py" cfg.systemd.services.plex.serviceConfig.ExecStop;
+assert pkgs.lib.hasSuffix ''"${cfg.systemd.services.plex.serviceConfig.PIDFile}"''
+  cfg.systemd.services.plex.serviceConfig.ExecStop;
 assert pkgs.lib.versionAtLeast cfg.nixflix.prowlarr.package.version "3.1.0.5799";
 assert pkgs.lib.versionAtLeast cfg.nixflix.radarr.package.version "7.0.3.10918";
 assert cfg.nixflix.radarr-4k.package == cfg.nixflix.radarr.package;
