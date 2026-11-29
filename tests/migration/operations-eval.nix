@@ -35,6 +35,9 @@ let
     (host.extendModules { modules = [ { services.readarr.enable = pkgs.lib.mkForce false; } ]; })
     .config;
   sab = cfg.nixflix.usenetClients.sabnzbd.settings.misc;
+  healthHttpChecks = builtins.filter (
+    check: pkgs.lib.hasPrefix "http://127.0.0.1:9199/" check.check
+  ) cfg.nixflix.notifiarr.settings.service;
   # Match actual upstream unit names, not a parallel spelling of those names.
   setupUnits = [
     "sonarr-metadata"
@@ -133,18 +136,12 @@ assert
   !(builtins.elem "--device=/dev/dri:/dev/dri" disabled.virtualisation.quadlet.containers.podman-stash.containerConfig.PodmanArgs);
 assert
   !(builtins.elem "/nix/store:/nix/store:ro" disabled.virtualisation.quadlet.containers.podman-stash.containerConfig.Volume);
-assert builtins.all
-  (
-    path:
-    builtins.any (
-      s: s.check == "http://127.0.0.1:9199/advisory/${path}" && s.expect == "200"
-    ) cfg.nixflix.notifiarr.settings.service
-  )
-  [
-    "capacity-warning"
-    "capacity-critical"
-    "sonarr"
-    "readarr"
+assert builtins.all (check: check.type == "http" && check.expect == "200") healthHttpChecks;
+assert
+  builtins.sort builtins.lessThan (map (check: check.check) healthHttpChecks) == [
+    "http://127.0.0.1:9199/advisory/capacity-critical"
+    "http://127.0.0.1:9199/advisory/capacity-warning"
+    "http://127.0.0.1:9199/health"
   ];
 pkgs.runCommand "operations-eval" { } ''
   ${pkgs.lib.concatMapStringsSep "\n" (role: ''
