@@ -6,6 +6,7 @@ import base64
 import getpass
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import tempfile
@@ -80,7 +81,7 @@ def main():
     token = (
         ET.parse(args.preferences).getroot().get("PlexOnlineToken")
         if args.preferences
-        else getpass.getpass("Plex owner token: ")
+        else os.environ.get("PLEX_PASS_TOKEN") or getpass.getpass("Plex owner token: ")
     )
     if not token or not token.strip():
         parser.error("A Plex owner token is required")

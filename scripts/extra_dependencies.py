@@ -12,7 +12,8 @@ import tempfile
 
 POLICY = "scripts/dependency-coverage.json"
 CATALOG = "integrations/nixflix/plugins/jellyfin/plugins.json"
-OUTPUTS = ["capabilities/monitoring/notifications.nix", CATALOG]
+PLEX_PASS_PIN = "pkgs/plex-pass/sources.json"
+OUTPUTS = ["capabilities/monitoring/notifications.nix", CATALOG, PLEX_PASS_PIN]
 PIN = re.compile(
     r'\b(?P<kind>image|hash|sha256|rev|tag)\s*=\s*"(?P<value>[^"\n]+)"'
     r'|(?P<revision>github:[^"\s]+/[a-f0-9]{40})'
@@ -23,8 +24,8 @@ SRI = re.compile(r"sha256-[A-Za-z0-9+/]{43}=")
 
 def run(*args, cwd=None, capture=False):
     env = os.environ.copy()
-    # Providers and GitHub write credentials are unnecessary for public discovery.
-    for key in ("GH_TOKEN", "GITHUB_TOKEN"):
+    # The subprocesses do not need provider or GitHub write credentials.
+    for key in ("GH_TOKEN", "GITHUB_TOKEN", "PLEX_PASS_TOKEN"):
         env.pop(key, None)
     return subprocess.run(
         args,
@@ -311,6 +312,40 @@ def validate_image_edits(root, scratch, policy):
             )
 
 
+def stage_plex_pass(root, prepared_pin):
+    target = root / PLEX_PASS_PIN
+    previous = json.loads(target.read_text())
+    pin = json.loads(prepared_pin.read_text())
+    if set(pin) != {"version", "sources"}:
+        raise ValueError("Unexpected Plex Pass pin fields")
+    version = pin["version"]
+    if not re.fullmatch(r"[0-9]+(?:\.[0-9]+){3}-[a-f0-9]+", version):
+        raise ValueError("Invalid Plex Pass version")
+    architectures = {"x86_64-linux": "amd64", "aarch64-linux": "arm64"}
+    if set(pin["sources"]) != set(architectures):
+        raise ValueError("Plex Pass pin must contain both Linux architectures")
+    for system, arch in architectures.items():
+        source = pin["sources"][system]
+        url = (
+            "https://downloads.plex.tv/plex-media-server-new/"
+            f"{version}/debian/plexmediaserver_{version}_{arch}.deb"
+        )
+        if (
+            set(source) != {"url", "hash"}
+            or source["url"] != url
+            or not SRI.fullmatch(source["hash"])
+        ):
+            raise ValueError(f"Invalid Plex Pass source for {system}")
+    old_build = tuple(map(int, previous["version"].split("-")[0].split(".")))
+    new_build = tuple(map(int, version.split("-")[0].split(".")))
+    if new_build < old_build:
+        print(f"Plex Pass feed offers {version}; keeping the newer pinned release.")
+    elif new_build == old_build and pin != previous:
+        raise ValueError("Published Plex Pass build changed; review it manually")
+    elif pin != previous:
+        target.write_text(json.dumps(pin, indent=2) + "\n")
+
+
 def publish_files(root, scratch, originals, changed):
     if any(
         (root / name).read_bytes() != contents for name, contents in originals.items()
@@ -338,7 +373,7 @@ def publish_files(root, scratch, originals, changed):
             path.unlink(missing_ok=True)
 
 
-def refresh(root, dry_run=False):
+def refresh(root, dry_run=False, plex_pass_pin=None):
     root = Path(root)
     report = audit(root)
     if report["unclassified"]:
@@ -347,13 +382,18 @@ def refresh(root, dry_run=False):
         raise ValueError(
             "Refresh requires a clean checkout; commit or stash changes first"
         )
-    originals = {name: (root / name).read_bytes() for name in OUTPUTS}
+    outputs = set(OUTPUTS)
+    if plex_pass_pin is None:
+        outputs.remove(PLEX_PASS_PIN)
+    originals = {name: (root / name).read_bytes() for name in outputs}
     revision = run("git", "rev-parse", "HEAD", cwd=root, capture=True).strip()
     with tempfile.TemporaryDirectory(prefix="fateflix-dependencies-") as directory:
         scratch = Path(directory) / "checkout"
         run("git", "worktree", "add", "--detach", str(scratch), revision, cwd=root)
         try:
             refresh_checkout(scratch, report["policy"])
+            if plex_pass_pin is not None:
+                stage_plex_pass(scratch, plex_pass_pin)
             changed = run(
                 "git", "diff", "--name-only", cwd=scratch, capture=True
             ).splitlines()
@@ -370,7 +410,7 @@ def refresh(root, dry_run=False):
                     ).splitlines()
                 )
             )
-            if not set(changed) <= set(OUTPUTS):
+            if not set(changed) <= outputs:
                 raise ValueError(
                     "Discovery changed files outside the supplemental allowlist"
                 )
@@ -400,6 +440,7 @@ def main():
         action="store_true",
         help="Discover updates without changing the checkout",
     )
+    parser.add_argument("--plex-pass-pin", type=Path, help="Verified Plex Pass release")
     args = parser.parse_args()
     root = Path(run("git", "rev-parse", "--show-toplevel", capture=True).strip())
     if args.mode == "audit":
@@ -408,7 +449,7 @@ def main():
         if result["unclassified"]:
             raise SystemExit(1)
     else:
-        print(json.dumps(refresh(root, args.dry_run), indent=2))
+        print(json.dumps(refresh(root, args.dry_run, args.plex_pass_pin), indent=2))
 
 
 if __name__ == "__main__":

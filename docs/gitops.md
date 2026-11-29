@@ -107,9 +107,11 @@ scripts and does not publish or merge anything.
 
 Jellyfin manifests cannot be discovered reliably through generic GitHub releases:
 they combine multiple upstream catalogs and Jellyfin ABI constraints. The
-supplemental updater refreshes that catalog and Apprise after a Renovate update
-is merged, with the existing Sunday 12:30 UTC/manual fallback. It creates one
-`automated/extra-dependencies` PR when no Renovate or automated update PR is open.
+supplemental updater refreshes that catalog, Apprise, and Plex Pass after a
+Renovate update is merged, with the existing Sunday 12:30 UTC/manual fallback.
+Plex Pass discovery uses the repository's `PLEX_PASS_TOKEN` Actions secret.
+The updater creates one `automated/extra-dependencies` PR when no Renovate or
+automated update PR is open.
 The five independent scheduled package updater jobs remain removed. The fallback
 is outside Renovate's PR counter; a later bot run can still open its own PR.
 See [dependency coverage and supplemental updates](dependency-updates.md) for the

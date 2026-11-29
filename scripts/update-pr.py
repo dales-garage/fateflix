@@ -16,6 +16,7 @@ UPDATERS = {
         [
             "capabilities/monitoring/notifications.nix",
             "integrations/nixflix/plugins/jellyfin/plugins.json",
+            "pkgs/plex-pass/sources.json",
         ],
     ),
     "whisparr": (["python3", "pkgs/whisparr/update.py"], ["pkgs/whisparr/default.nix"]),
@@ -91,7 +92,10 @@ def formatted_changes(patterns):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("kind", choices=list(UPDATERS))
+    parser.add_argument("--plex-pass-pin", type=Path)
     args = parser.parse_args()
+    if args.plex_pass_pin is not None and args.kind != "extra-dependencies":
+        parser.error("--plex-pass-pin requires the extra-dependencies updater")
     repository = os.environ["GITHUB_REPOSITORY"]
     if repository != "dales-garage/fateflix":
         parser.error("This publisher is scoped to dales-garage/fateflix")
@@ -170,6 +174,8 @@ def main():
     run("git", "fetch", "origin", "main")
     run("git", "checkout", "-b", branch, "origin/main")
     command, patterns = UPDATERS[args.kind]
+    if args.plex_pass_pin is not None:
+        command = [*command, "--plex-pass-pin", str(args.plex_pass_pin.resolve())]
     run("nix", "develop", "--command", *command)
     changed = formatted_changes(patterns)
     if not changed:
@@ -184,8 +190,8 @@ def main():
         )
         if args.kind == "extra-dependencies":
             body.write(
-                "\nRefresh Apprise's Linux amd64 image digest and Jellyfin's ABI-aware catalog. "
-                "Policy, vendored sources, compatibility fallbacks and test selections remain independently reviewed.\n"
+                "\nRefresh Apprise's Linux amd64 image digest, Jellyfin's ABI-aware catalog, "
+                "and the Plex Pass pin when an authenticated release check is configured.\n"
             )
         body.flush()
         run(
