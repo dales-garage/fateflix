@@ -7321,6 +7321,22 @@
     "owner": "Posterizarr",
     "versions": [
       {
+        "changelog": "Official Release 4.0.5",
+        "checksum": "548DDE7301E164E50A327087347D39A5",
+        "hash": "sha256-mSO6oUaMpwezE8w7oOoHf8jq7SzfuqzGjvtxksA98cg=",
+        "sourceUrl": "https://github.com/fscorrupt/posterizarr/releases/download/4.0.5/Posterizarr.Plugin_v4.0.5-jf12.zip",
+        "targetAbi": "12.0.0.0",
+        "version": "4.0.5.0"
+      },
+      {
+        "changelog": "Official Release 4.0.4",
+        "checksum": "05FB244EDCBEAA4518C63C6DB38997C4",
+        "hash": "sha256-q3oxfT1a/A+9b+2U+YwIge2bnIpVTwChMQGQHXJ02o8=",
+        "sourceUrl": "https://github.com/fscorrupt/posterizarr/releases/download/4.0.4/Posterizarr.Plugin_v4.0.4-jf12.zip",
+        "targetAbi": "12.0.0.0",
+        "version": "4.0.4.0"
+      },
+      {
         "changelog": "Official Release 4.0.3",
         "checksum": "BFF17210826D38D422875D77903FC5B3",
         "hash": "sha256-MyU0TOwVhkEUImKQQWXSxKwNP1+B7XlleHa0ywN0nBU=",
