@@ -1,6 +1,8 @@
 { config, lib, ... }:
 let
   cfg = config.fateflix.resources;
+  plexEnabled = config.services.plex.enable or false;
+  playbackSlice = "nixflix-playback.slice";
   workloadMaxMiB = cfg.memoryMiB - cfg.systemReserveMiB;
   memory = value: "${toString value}M";
   media = (builtins.fromJSON config.environment.etc."nixflix/operations.json".text).services;
@@ -37,14 +39,14 @@ in
     };
   };
   config = {
-    # Hyphens encode slice ancestry: the existing nixflix-staging.slice and
-    # these processing/build slices all live below nixflix.slice.
+    # The media, playback, processing and build slices share nixflix.slice.
     systemd.slices = {
       nixflix.sliceConfig = {
         MemoryAccounting = true;
         MemoryHigh = memory cfg.workloadHighMiB;
         MemoryMax = memory workloadMaxMiB;
       };
+      nixflix-playback = lib.mkIf plexEnabled { description = "Plex playback and transcoding"; };
       nixflix-build.sliceConfig = {
         CPUWeight = 25;
         IOWeight = 25;
@@ -57,10 +59,12 @@ in
     # Daemon-side builders do not belong to the Comin client's cgroup. Bound
     # both paths; do not rely on a cap on Comin alone to contain Nix builds.
     systemd.services = {
-      plex = lib.mkIf (config.services.plex.enable or false) {
+      plex = lib.mkIf plexEnabled {
         serviceConfig = {
-          # Keep a runaway transcoder below the shared media slice's budget.
-          MemoryMax = "4G";
+          # Override the media-service default so Plex reclaims its own memory first.
+          Slice = lib.mkOverride 90 playbackSlice;
+          MemoryHigh = "5G";
+          MemoryMax = "6G";
           CPUQuota = "250%";
           OOMPolicy = "continue";
         };
@@ -92,7 +96,8 @@ in
         message = "Configure fateflix.resources instead of overriding the aggregate slice limits";
       }
     ]
-    ++ membership "nixflix-staging.slice" media
+    ++ membership "nixflix-staging.slice" (lib.remove "plex" media)
+    ++ membership playbackSlice [ "plex" ]
     ++ membership "nixflix-processing.slice" processing
     ++ membership "nixflix-build.slice" [
       "nix-daemon"

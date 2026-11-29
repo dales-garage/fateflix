@@ -21,6 +21,10 @@ let
               default = [ ];
             };
             environment.etc = lib.mkOption { type = lib.types.attrsOf lib.types.unspecified; };
+            services.plex.enable = lib.mkOption {
+              type = lib.types.bool;
+              default = true;
+            };
             nix.enable = lib.mkOption {
               type = lib.types.bool;
               default = true;
@@ -117,7 +121,11 @@ assert builtins.all
     let
       plex = system.systemd.services.plex.serviceConfig;
     in
-    plex.MemoryMax == "4G" && plex.CPUQuota == "250%" && plex.OOMPolicy == "continue"
+    plex.Slice == "nixflix-playback.slice"
+    && plex.MemoryHigh == "5G"
+    && plex.MemoryMax == "6G"
+    && plex.CPUQuota == "250%"
+    && plex.OOMPolicy == "continue"
   )
   [
     cfg
