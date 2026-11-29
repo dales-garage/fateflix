@@ -138,7 +138,13 @@ in
     "video"
     "render"
   ];
-  systemd.services.plex.serviceConfig.BindReadOnlyPaths = [ "${config.nixflix.mediaDir}:/media" ];
+  systemd.services.plex.serviceConfig = {
+    BindReadOnlyPaths = [ "${config.nixflix.mediaDir}:/media" ];
+    # Ask Plex to flush its database before systemd signals the bubblewrap launcher.
+    # Mixed mode then clears any helpers that outlive the launcher, including EAE.
+    ExecStop = ''${pkgs.python3}/bin/python3 ${./stop-plex.py} "${config.services.plex.dataDir}/Plex Media Server/plexmediaserver.pid"'';
+    KillMode = "mixed";
+  };
   services.seerr = {
     enable = true;
     port = mediaServices.ports.seerr;
