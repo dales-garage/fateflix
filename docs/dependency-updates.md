@@ -27,6 +27,7 @@ CI rejects newly discovered literal pins or manifest entries without ownership.
 | Dependency | Update mechanism |
 | --- | --- |
 | Native services, kernel patches, Python/Node libraries, build and documentation tools | Renovate refreshes the three Nixpkgs locks; host release channel, kernel series and interpreter compatibility remain reviewed choices |
+| Plex Media Server | The supplemental updater verifies both Linux pins from the authenticated Plex Pass feed |
 | Notifiarr, Maintainerr, Whisparr v2, Caddy replace-response | Renovate discovers versions/commits; the trusted artifact helper generates source and dependency hashes |
 | Mylar3 and Stash | Renovate discovers container digests in `hosts/nixflix/containers.json` |
 | Apprise | Supplemental refresh resolves `docker.io/caronc/apprise:latest`, requires Linux amd64 and pins the registry's top-level digest |
@@ -46,6 +47,28 @@ inventory of live credentials, databases, media or remote service endpoints.
 Review intentional ownership rules when adding a dependency in an existing
 manual compatibility module; path ownership is not proof of runtime compatibility.
 
+## Plex Pass releases
+
+FateFlix uses the Nixpkgs Plex wrapper with a checksum-pinned Plex Pass package.
+Set the `PLEX_PASS_TOKEN` repository Actions secret to a Plex owner token to
+include Plex in the existing weekly supplemental update PR. Discovery sends
+the token only to `plex.tv`. The PR publisher receives the verified version,
+download URLs and hashes.
+
+To refresh locally, enter the Plex owner's token when prompted or pass
+`--preferences PATH` for a readable local Plex preferences file.
+
+```console
+python3 scripts/update-plex-pass.py --dry-run
+python3 scripts/update-plex-pass.py
+git diff -- pkgs/plex-pass/sources.json
+```
+
+The refresh checks the account subscription and verifies both Linux downloads
+against the feed before updating the pin. Review the resulting change through
+the normal PR and Comin deployment workflow. Nix builds use the pinned public
+download URLs and SHA-256 hashes.
+
 ## Automatic hook
 
 `update-packages.yml` runs supplemental discovery after a same-repository
@@ -62,9 +85,10 @@ continues to deploy only reviewed merges.
 
 Discovery runs in a temporary detached Git worktree. Registry, platform,
 manifest, hash or artifact-validation failures prevent any files being copied
-back. A dirty or concurrently changed checkout is rejected. Only Apprise's image
-reference and the Jellyfin catalog are allowed outputs; other Nix configuration
-edits are rejected even in the allowed image file. Applying the prepared files
+back. A dirty or concurrently changed checkout is rejected. The allowed outputs
+are Apprise's image reference, the Jellyfin catalog and, with authenticated
+discovery configured, the Plex Pass pin. Other edits to the module that defines
+Apprise's image are rejected. Applying the prepared files
 uses individual atomic replacements with rollback on ordinary write failures;
 it is not a crash-atomic multi-file transaction.
 

@@ -59,13 +59,14 @@ class CatalogTests(unittest.TestCase):
 
 
 class ImageTests(unittest.TestCase):
-    def test_discovery_does_not_pass_github_write_credentials(self):
-        with patch.dict(
-            "os.environ", {"GH_TOKEN": "canary", "GITHUB_TOKEN": "canary"}
-        ), patch.object(extra.subprocess, "run") as run:
+    def test_subprocesses_do_not_inherit_provider_or_write_credentials(self):
+        secrets = ("GH_TOKEN", "GITHUB_TOKEN", "PLEX_PASS_TOKEN")
+        with patch.dict("os.environ", dict.fromkeys(secrets, "canary")), patch.object(
+            extra.subprocess, "run"
+        ) as run:
             extra.run("skopeo", "inspect", "docker://example.invalid/image")
-        self.assertNotIn("GH_TOKEN", run.call_args.kwargs["env"])
-        self.assertNotIn("GITHUB_TOKEN", run.call_args.kwargs["env"])
+        for key in secrets:
+            self.assertNotIn(key, run.call_args.kwargs["env"])
 
     def test_platform_and_digest_must_be_valid(self):
         policy = json.loads((ROOT / extra.POLICY).read_text())
@@ -266,6 +267,38 @@ class TransactionTests(unittest.TestCase):
             self.assertEqual(preview["changed"], [extra.OUTPUTS[0]])
             self.assertEqual(applied["changed"], preview["changed"])
             self.assertNotEqual((root / extra.OUTPUTS[0]).read_bytes(), before)
+
+    def test_supplemental_refresh_accepts_only_newer_official_plex_pass_pins(self):
+        with self.repository() as root, tempfile.TemporaryDirectory() as directory:
+            patcher = patch.object(extra, "refresh_checkout")
+            patcher.start()
+            self.addCleanup(patcher.stop)
+            target = root / extra.PLEX_PASS_PIN
+            before = target.read_text()
+            pin = Path(directory) / "plex-pass.json"
+            current = json.loads(before)["version"]
+            major, minor, patch_version, build = map(
+                int, current.split("-")[0].split(".")
+            )
+
+            def candidate(increment):
+                return before.replace(
+                    current, f"{major}.{minor}.{patch_version}.{build + increment}-abc"
+                )
+
+            pin.write_text(candidate(-1))
+            self.assertEqual(extra.refresh(root, plex_pass_pin=pin)["changed"], [])
+            self.assertEqual(target.read_text(), before)
+
+            pin.write_text(candidate(1).replace("downloads.plex.tv", "example.invalid"))
+            with self.assertRaisesRegex(ValueError, "Invalid Plex Pass source"):
+                extra.refresh(root, plex_pass_pin=pin)
+            self.assertEqual(target.read_text(), before)
+
+            pin.write_text(candidate(1))
+            result = extra.refresh(root, plex_pass_pin=pin)
+            self.assertEqual(result["changed"], [extra.PLEX_PASS_PIN])
+            self.assertEqual(target.read_text(), candidate(1))
 
     def test_dirty_checkout_and_unrelated_edits_are_rejected(self):
         with self.repository() as root:

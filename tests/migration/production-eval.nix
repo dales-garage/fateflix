@@ -2,6 +2,7 @@
 let
   cfg = host.config;
   localServices = builtins.fromJSON (builtins.readFile ../../hosts/nixflix/local-services.json);
+  plexPass = builtins.fromJSON (builtins.readFile ../../pkgs/plex-pass/sources.json);
   native = [
     "sonarr"
     "sonarr-4k"
@@ -21,6 +22,7 @@ let
   ];
 in
 assert cfg.fateflix.host.role == "production";
+assert cfg.services.plex.package.version == plexPass.version;
 assert pkgs.lib.versionAtLeast cfg.nixflix.prowlarr.package.version "3.1.0.5799";
 assert pkgs.lib.versionAtLeast cfg.nixflix.radarr.package.version "7.0.3.10918";
 assert cfg.nixflix.radarr-4k.package == cfg.nixflix.radarr.package;

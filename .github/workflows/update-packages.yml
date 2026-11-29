@@ -97,7 +97,19 @@ jobs:
       - uses: DeterminateSystems/determinate-nix-action@v3.24.3
         with:
           kvm: false
+      - name: Verify the latest Plex Pass packages
+        env:
+          PLEX_PASS_TOKEN: ${{ secrets.PLEX_PASS_TOKEN }}
+        run: |
+          if [ -n "$PLEX_PASS_TOKEN" ]; then
+            python3 scripts/update-plex-pass.py --dry-run > "$RUNNER_TEMP/plex-pass.json"
+          fi
       - name: Audit and refresh dependencies outside Renovate when the queue is empty
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/update-pr.py extra-dependencies
+        run: |
+          args=()
+          if [ -s "$RUNNER_TEMP/plex-pass.json" ]; then
+            args+=(--plex-pass-pin "$RUNNER_TEMP/plex-pass.json")
+          fi
+          python3 scripts/update-pr.py extra-dependencies "${args[@]}"
