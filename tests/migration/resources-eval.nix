@@ -111,6 +111,18 @@ assert cfg.systemd.slices.nixflix.sliceConfig.MemoryMax == "14336M";
 assert cfg.systemd.slices.nixflix.sliceConfig.MemoryHigh == "12288M";
 assert cfg.systemd.slices.nixflix-staging.sliceConfig.MemoryMax == "12G";
 assert cfg.systemd.slices.nixflix-staging.sliceConfig.MemoryHigh == "10G";
+assert builtins.all
+  (
+    system:
+    let
+      plex = system.systemd.services.plex.serviceConfig;
+    in
+    plex.MemoryMax == "4G" && plex.CPUQuota == "250%" && plex.OOMPolicy == "continue"
+  )
+  [
+    cfg
+    staging.config
+  ];
 assert cfg.systemd.services.nixflix-import-worker.serviceConfig.MemoryMax == "3G";
 assert cfg.systemd.services.nixflix-remux.serviceConfig.MemoryMax == "768M";
 assert cfg.systemd.services.comin.serviceConfig.Slice == "nixflix-build.slice";
