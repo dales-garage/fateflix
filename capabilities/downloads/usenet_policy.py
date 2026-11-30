@@ -111,8 +111,9 @@ if __name__ == "__main__":
     try:
         main()
     except Exception as error:
-        sys.exit(
-            "Usenet policy failed ("
-            + type(error).__name__
-            + "); credential output suppressed."
-        )
+        detail = type(error).__name__
+        if isinstance(error, sqlite3.Error):
+            code = getattr(error, "sqlite_errorcode", "unknown")
+            name = getattr(error, "sqlite_errorname", "unknown")
+            detail += f", sqlite_errorcode={code}, sqlite_errorname={name}"
+        sys.exit(f"Usenet policy failed ({detail}); credential output suppressed.")
