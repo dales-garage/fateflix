@@ -21,9 +21,37 @@ import nixflix_remux as media
 
 CONFIG = Path("/etc/nixflix/imports.json")
 FORMATS = {
-    "NixFlix HEVC": r"(?i)\b(?:x[ ._-]?265|h[ ._-]?265|hevc)\b",
-    "NixFlix AV1": r"(?i)\b(?:av1|av01)\b",
+    "NixFlix HEVC": (r"(?i)\b(?:x[ ._-]?265|h[ ._-]?265|hevc)\b", 100),
+    "NixFlix AV1": (r"(?i)\b(?:av1|av01)\b", 100),
 }
+MP4 = r"(?<![a-z0-9])mp4(?![a-z0-9])"
+OTHER_CONTAINERS = r"(?<![a-z0-9])(?:mkv|webm|avi|mov|m4v|wmv|mpeg)(?![a-z0-9])"
+AV1 = r"(?<![a-z0-9])(?:av1|av01)(?![a-z0-9])"
+HEVC = r"(?<![a-z0-9])(?:(?:x|h)[ ._-]?265|hevc)(?![a-z0-9])"
+H264 = r"(?<![a-z0-9])(?:(?:x|h)[ ._-]?264|avc)(?![a-z0-9])"
+MP4_ONLY = rf"(?i)^(?=.*{MP4})(?!.*{OTHER_CONTAINERS})"
+EROS_FORMATS = {
+    "MP4 - AV1": (rf"{MP4_ONLY}(?=.*{AV1})", 3000),
+    "MP4 - H.265": (rf"{MP4_ONLY}(?!.*{AV1})(?=.*{HEVC})", 2000),
+    "MP4 - H.264": (rf"{MP4_ONLY}(?!.*{AV1})(?!.*{HEVC})(?=.*{H264})", 1000),
+    "MP4 - Other": (rf"{MP4_ONLY}(?!.*{AV1})(?!.*{HEVC})(?!.*{H264})", 500),
+}
+
+
+def whisparr_file(cfg, file_id):
+    resource = "moviefile" if cfg.get("whisparrModel") == "movie" else "episodefile"
+    return arr(cfg, "GET", f"{resource}/{file_id}")
+
+
+def whisparr_owner(cfg):
+    return "movieId" if cfg.get("whisparrModel") == "movie" else "seriesId"
+
+
+def whisparr_files(cfg, owner=None):
+    if cfg.get("whisparrModel") == "movie":
+        query = f"?movieId={owner}" if owner is not None else ""
+        return arr(cfg, "GET", "moviefile" + query)
+    return arr(cfg, "GET", f"episodefile?seriesId={owner}")
 
 
 class RetryStashTask(media.Halt):
@@ -49,15 +77,19 @@ def arr(cfg, method, path, value=None):
         return json.loads(body) if body else None
 
 
-def enqueue(inbox, environ):
+def enqueue(inbox, environ, whisparr_model="episode"):
     env = {k.lower(): v for k, v in environ.items()}
     event = env.get("whisparr_eventtype", "")
     if event == "Test":
         return
     if event != "Download":
         return
-    file_id = identifier(env.get("whisparr_episodefile_id", ""))
-    series_id = identifier(env.get("whisparr_series_id", ""))
+    if whisparr_model == "movie":
+        file_id = identifier(env.get("whisparr_moviefile_id", ""))
+        series_id = identifier(env.get("whisparr_movie_id", ""))
+    else:
+        file_id = identifier(env.get("whisparr_episodefile_id", ""))
+        series_id = identifier(env.get("whisparr_series_id", ""))
     # No media paths, credentials, API access, or FFmpeg in the import hook.
     media.atomic_json(
         Path(inbox) / (file_id + ".json"),
@@ -77,7 +109,8 @@ def reconcile(cfg, call=arr):
             time.sleep(2)
     formats = call(cfg, "GET", "customformat")
     managed = {}
-    for name, regex in FORMATS.items():
+    codec_policy = EROS_FORMATS if cfg.get("whisparrModel") == "movie" else FORMATS
+    for name, (regex, score) in codec_policy.items():
         desired = {
             "name": name,
             "includeCustomFormatWhenRenaming": False,
@@ -109,17 +142,17 @@ def reconcile(cfg, call=arr):
             found = call(
                 cfg, "PUT", "customformat/" + str(found["id"]), dict(found, **desired)
             )
-        managed[found["id"]] = name
+        managed[found["id"]] = (name, score)
     for profile in call(cfg, "GET", "qualityprofile"):
         updated = deepcopy(profile)
         items = updated.setdefault("formatItems", [])
-        for fmt, name in managed.items():
+        for fmt, (name, score) in managed.items():
             item = next((i for i in items if i["format"] == fmt), None)
             if item is None:
-                items.append({"format": fmt, "name": name, "score": 100})
+                items.append({"format": fmt, "name": name, "score": score})
             else:
-                item["score"] = 100
-        # Keep quality ordering, existing scores, minimum/cutoff scores and
+                item["score"] = score
+        # Keep quality ordering, unrelated scores, minimum/cutoff scores and
         # upgrade choices. In particular H.264 remains an eligible fallback.
         if updated != profile:
             call(cfg, "PUT", "qualityprofile/" + str(profile["id"]), updated)
@@ -352,9 +385,9 @@ class Imports(media.Queue):
                 if known.get("next_attempt", 0) > time.time():
                     continue
                 try:
-                    info = arr(self.cfg, "GET", "episodefile/" + file_id)
+                    info = whisparr_file(self.cfg, file_id)
                     media.require(
-                        info["seriesId"] == int(series_id),
+                        info[whisparr_owner(self.cfg)] == int(series_id),
                         "Whisparr event series changed",
                     )
                     virtual = self.virtual_path(info["path"])
@@ -460,18 +493,23 @@ class Imports(media.Queue):
         with self.lock():
             if refresh:
                 self.refresh_inventory()
+            if self.cfg.get("whisparrModel") == "movie":
+                whisparr_records = whisparr_files(self.cfg)
+            else:
+                whisparr_records = (
+                    f
+                    for series in arr(self.cfg, "GET", "series")
+                    for f in whisparr_files(self.cfg, series["id"])
+                )
             managed = {}
-            for series in arr(self.cfg, "GET", "series"):
-                for f in arr(
-                    self.cfg, "GET", "episodefile?seriesId=" + str(series["id"])
-                ):
-                    try:
-                        managed[self.virtual_path(f["path"])] = {
-                            "series_id": f["seriesId"],
-                            "whisparr_file_id": str(f["id"]),
-                        }
-                    except media.Skip:
-                        continue
+            for f in whisparr_records:
+                try:
+                    managed[self.virtual_path(f["path"])] = {
+                        "series_id": f[whisparr_owner(self.cfg)],
+                        "whisparr_file_id": str(f["id"]),
+                    }
+                except media.Skip:
+                    continue
             known = [json.loads(p.read_text()) for p in self.jobs.glob("*.json")]
             page, added, size = 1, 0, 0
             while True:
@@ -519,9 +557,9 @@ class Imports(media.Queue):
     def prepare(self, job):
         if job["phase"] == "queued":
             if job["origin"] == "whisparr":
-                info = arr(self.cfg, "GET", "episodefile/" + job["whisparr_file_id"])
+                info = whisparr_file(self.cfg, job["whisparr_file_id"])
                 media.require(
-                    info["seriesId"] == job["series_id"],
+                    info[whisparr_owner(self.cfg)] == job["series_id"],
                     "Whisparr import series changed",
                 )
                 path = self.virtual_path(info["path"])
@@ -825,16 +863,18 @@ class Imports(media.Queue):
                     self.cfg,
                     "POST",
                     "command",
-                    {"name": "RescanSeries", "seriesId": job["series_id"]},
+                    (
+                        {"name": "RescanMovie", "movieId": job["series_id"]}
+                        if self.cfg.get("whisparrModel") == "movie"
+                        else {"name": "RescanSeries", "seriesId": job["series_id"]}
+                    ),
                 )
                 self.save(job, whisparr_rescan_id=cmd["id"])
             deadline = time.monotonic() + 600
             while time.monotonic() < deadline:
                 cmd = arr(self.cfg, "GET", "command/" + str(job["whisparr_rescan_id"]))
                 if cmd["status"].lower() == "completed":
-                    files = arr(
-                        self.cfg, "GET", "episodefile?seriesId=" + str(job["series_id"])
-                    )
+                    files = whisparr_files(self.cfg, job["series_id"])
                     target_path = str(PurePosixPath("/") / target)
                     matches = []
                     for f in files:
@@ -931,7 +971,7 @@ def main():
     args = parser.parse_args()
     cfg = json.loads(args.config.read_text())
     if args.action == "enqueue":
-        enqueue(cfg["inbox"], os.environ)
+        enqueue(cfg["inbox"], os.environ, cfg.get("whisparrModel", "episode"))
         return
     os.umask(0o077)
     if args.action == "reconcile":
