@@ -78,6 +78,9 @@ in
             TimeoutStartSec = 240;
             UMask = "0077";
             ProtectSystem = "strict";
+            # SQLite opens the database with mode=ro but may need to recreate WAL sidecars.
+            ReadWritePaths = lib.optional cfg.usenet "-/var/lib/prowlarr";
+            ReadOnlyPaths = lib.optional cfg.usenet "-/var/lib/prowlarr/prowlarr.db";
             ProtectHome = true;
             PrivateTmp = true;
             NoNewPrivileges = true;
