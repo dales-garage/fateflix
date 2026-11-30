@@ -35,9 +35,10 @@ class SecretOwnership(unittest.TestCase):
         self.assertEqual(production["project"]["name"], "nixflix")
         self.assertEqual(staging["project"]["name"], "nixflix-staging")
         self.assertEqual(set(staging["profiles"]), {"default"})
-        self.assertEqual(
-            staging["profiles"]["default"], production["profiles"]["default"]
-        )
+        production_default = production["profiles"]["default"]
+        mylar = production_default.pop(installer.MYLAR_KEY)
+        self.assertFalse(mylar["required"])
+        self.assertEqual(staging["profiles"]["default"], production_default)
         for filename, profiles in [
             ("secretspec-notifiarr.toml", {"notifiarr"}),
             ("secretspec-indexers.toml", {"indexers"}),
@@ -109,6 +110,19 @@ class SecretOwnership(unittest.TestCase):
                 self.assertEqual(cmd[cmd.index("--provider") + 1], expected)
                 self.assertTrue(cmd[2].endswith("secretspec-staging.toml"))
                 self.assertNotIn(canary, str(error.exception) + output.getvalue())
+
+    def test_optional_mylar_credential_is_installed_privately(self):
+        values = {key: "synthetic" for key in installer.KEYS}
+        values["SMB_CREDENTIALS"] = "username=test\npassword=synthetic\n"
+        key = secrets.token_hex(20)
+        values[installer.MYLAR_KEY] = key
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            installer.install(values, root)
+            self.assertTrue(installer.valid_generation(root / "current", root, values))
+            credential = root / "current" / "mylar-comicvine"
+            self.assertEqual(credential.read_text(), key)
+            self.assertEqual(credential.stat().st_mode & 0o777, 0o600)
 
     def test_runtime_generation_and_interrupted_publication(self):
         canary = secrets.token_hex(32)

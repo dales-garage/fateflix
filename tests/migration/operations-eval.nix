@@ -106,6 +106,10 @@ assert cfg.systemd.services.nixflix-capacity-probe.serviceConfig.TimeoutStartSec
 assert cfg.systemd.services.nixflix-capacity-probe.serviceConfig.ProtectSystem == "strict";
 assert cfg.systemd.services.nixflix-nas-ready.serviceConfig.TimeoutStartSec == 10;
 assert cfg.systemd.services.nixflix-playback.serviceConfig.TimeoutStartSec == 210;
+assert pkgs.lib.hasInfix "/var/lib/nixflix-secrets/current/mylar-comicvine"
+  cfg.systemd.services.podman-mylar3.preStart;
+assert
+  !(pkgs.lib.hasInfix "configure-mylar-comicvine.py" staging.config.systemd.services.podman-mylar3.preStart);
 assert pkgs.lib.hasInfix "enabled" cfg.systemd.services.podman-stash.preStart;
 assert pkgs.lib.hasInfix "/usr/bin/ffmpeg /usr/bin/ffprobe disabled"
   disabled.systemd.services.podman-stash.preStart;
