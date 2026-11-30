@@ -7,6 +7,9 @@
 }:
 let
   cfg = config.fateflix.processing.conversion;
+  eros = lib.versions.major config.services.whisparr.package.version == "3";
+  stateName = if eros then "nixflix-eros-imports" else "nixflix-imports";
+  inbox = "/var/lib/${stateName}-inbox";
   runtime = pkgs.runCommand "nixflix-import-runtime" { } ''
     mkdir -p $out
     install -m 0444 ${../../scripts/nixflix_imports.py} $out/nixflix_imports.py
@@ -26,7 +29,7 @@ let
   common = {
     Slice = "nixflix-processing.slice";
     Type = "oneshot";
-    StateDirectory = "nixflix-imports";
+    StateDirectory = stateName;
     StateDirectoryMode = "0700";
     UMask = "0077";
     NoNewPrivileges = true;
@@ -65,10 +68,11 @@ in
     environment.etc."nixflix/imports.json".text = builtins.toJSON {
       url = "http://127.0.0.1:9999";
       whisparrUrl = "http://127.0.0.1:6969";
-      whisparrConfig = "/var/lib/whisparr/config.xml";
+      whisparrConfig = "${config.services.whisparr.dataDir}/config.xml";
+      whisparrModel = if eros then "movie" else "episode";
       hook = "${hook}/bin/nixflix-whisparr-import-hook";
-      state = "/var/lib/nixflix-imports";
-      inbox = "/var/lib/nixflix-imports-inbox";
+      state = "/var/lib/${stateName}";
+      inherit inbox;
       stashRoot = "/data";
       mediaRoot = "${config.nixflix.mediaDir}/porn";
       mount = config.fateflix.storage.root;
@@ -78,7 +82,7 @@ in
       ffmpeg = "${pkgs.ffmpeg}/bin/ffmpeg";
       ffprobe = "${pkgs.ffmpeg}/bin/ffprobe";
     };
-    systemd.tmpfiles.rules = [ "d /var/lib/nixflix-imports-inbox 0770 root media - -" ];
+    systemd.tmpfiles.rules = [ "d ${inbox} 0770 root media - -" ];
     systemd.services.nixflix-whisparr-policy = {
       description = "Prefer efficient Whisparr codecs and configure durable Stash intake";
       wants = [ "network-online.target" ];
@@ -111,7 +115,7 @@ in
       serviceConfig = common // {
         ExecStart = "${command}/bin/nixflix-imports ingest";
         TimeoutStartSec = 1800;
-        ReadWritePaths = [ "/var/lib/nixflix-imports-inbox" ];
+        ReadWritePaths = [ inbox ];
         InaccessiblePaths = [ config.fateflix.storage.root ];
         MemoryMax = "256M";
       };

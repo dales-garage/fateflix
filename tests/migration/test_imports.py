@@ -4,6 +4,7 @@ from copy import deepcopy
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -47,6 +48,30 @@ class IntakeTests(unittest.TestCase):
         self.assertEqual(
             set(json.loads(files[0].read_text())), {"file_id", "series_id", "created"}
         )
+
+    def test_eros_hook_uses_movie_and_moviefile_ids(self):
+        imports.enqueue(
+            self.inbox,
+            {
+                "Whisparr_EventType": "Download",
+                "Whisparr_MovieFile_Id": "83",
+                "Whisparr_Movie_Id": "71",
+                "Whisparr_MovieFile_Path": "/private/title.mkv",
+            },
+            "movie",
+        )
+        event = json.loads((self.inbox / "83.json").read_text())
+        self.assertEqual((event["file_id"], event["series_id"]), ("83", "71"))
+        self.assertNotIn("path", event)
+
+    def test_eros_file_lookup_uses_moviefile_api(self):
+        cfg = {"whisparrModel": "movie"}
+        with patch.object(imports, "arr") as arr:
+            imports.whisparr_file(cfg, "83")
+            arr.assert_called_once_with(cfg, "GET", "moviefile/83")
+            arr.reset_mock()
+            imports.whisparr_files(cfg, 71)
+            arr.assert_called_once_with(cfg, "GET", "moviefile?movieId=71")
 
     def test_hook_rejects_path_injection_in_ids(self):
         with self.assertRaises(media.Skip):
@@ -161,6 +186,26 @@ class IntakeTests(unittest.TestCase):
 
 
 class PolicyTests(unittest.TestCase):
+    def test_eros_codec_preferences_put_other_containers_last(self):
+        cases = {
+            "release.x264.mp4": [1000],
+            "release.H.265.mp4": [2000],
+            "release.AV1.x265.x264.mp4": [3000],
+            "release.mp4": [500],
+            "release.vp9.mp4": [500],
+            "release.AV1.mkv": [],
+            "release.x265": [],
+            "release.H264.MP4.MKV": [],
+        }
+        for title, expected in cases.items():
+            with self.subTest(title=title):
+                matches = [
+                    score
+                    for regex, score in imports.EROS_FORMATS.values()
+                    if re.search(regex, title)
+                ]
+                self.assertEqual(matches, expected)
+
     def test_startup_waits_before_mutating_policy_and_has_a_finite_deadline(self):
         with patch.object(
             imports.time, "monotonic", side_effect=[0, 1, 121]
