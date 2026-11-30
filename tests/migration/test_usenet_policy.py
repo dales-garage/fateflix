@@ -1,6 +1,9 @@
 import copy
 import importlib.util
 from pathlib import Path
+import subprocess
+import sys
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -16,6 +19,37 @@ def fields(**values):
 
 
 class UsenetPolicy(unittest.TestCase):
+    def test_read_only_database_open_failure_reports_safe_sqlite_codes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            config = root / "config.xml"
+            config.write_text("<Config><ApiKey>synthetic-secret</ApiKey></Config>")
+            manifest = root / "policy.json"
+            manifest.write_text("{}")
+            database = root / "private-path.db"
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    policy.__file__,
+                    "--policy",
+                    str(manifest),
+                    "--prowlarr-config",
+                    str(config),
+                    "--prowlarr-database",
+                    str(database),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout, "")
+        self.assertEqual(
+            result.stderr,
+            "Usenet policy failed (OperationalError, sqlite_errorcode=14, "
+            "sqlite_errorname=SQLITE_CANTOPEN); credential output suppressed.\n",
+        )
+
     def test_quota_update_keeps_provider_key_and_is_idempotent(self):
         records = {
             "indexer": [
