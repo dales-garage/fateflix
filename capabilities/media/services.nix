@@ -158,6 +158,15 @@ in
     User = "seerr";
     Group = "media";
   };
+  systemd.services.podman-mylar3.preStart = lib.mkIf production (
+    lib.mkBefore ''
+      if test -f ${lib.escapeShellArg (secret "mylar-comicvine")._secret}; then
+        ${pkgs.python3}/bin/python3 ${../../scripts/configure-mylar-comicvine.py} \
+          /var/lib/nixflix-containers/mylar3/mylar/config.ini \
+          ${lib.escapeShellArg (secret "mylar-comicvine")._secret}
+      fi
+    ''
+  );
   fateflix.containers = lib.mapAttrs (name: _c: {
     image = images.${name};
     environment = {

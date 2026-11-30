@@ -9,6 +9,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import sys
 import tempfile
@@ -25,13 +26,29 @@ KEYS = {
     "PROWLARR_API_KEY": "prowlarr",
     "SABNZBD_API_KEY": "sabnzbd",
 }
+MYLAR_KEY = "MYLAR_COMICVINE_API_KEY"
+
+
+def credential_files(values):
+    if MYLAR_KEY in values:
+        return {**KEYS, MYLAR_KEY: "mylar-comicvine"}
+    return KEYS
 
 
 def validate(values):
-    if set(values) != set(KEYS) or any(
-        not isinstance(v, str) or not v.strip() or "\x00" in v for v in values.values()
+    if (
+        not isinstance(values, dict)
+        or set(values) != credential_files(values).keys()
+        or any(
+            not isinstance(value, str) or not value.strip() or "\x00" in value
+            for value in values.values()
+        )
     ):
         raise ValueError("Missing or invalid required credentials")
+    if MYLAR_KEY in values and not re.fullmatch(
+        r"[a-fA-F0-9]{40}", values[MYLAR_KEY].strip()
+    ):
+        raise ValueError("Invalid Comic Vine API key")
     lines = dict(
         line.split("=", 1)
         for line in values["SMB_CREDENTIALS"].splitlines()
@@ -47,8 +64,8 @@ def validate(values):
 
 
 def install(values, root, *, keys=None, validator=None):
-    keys = KEYS if keys is None else keys
     (validate if validator is None else validator)(values)
+    keys = credential_files(values) if keys is None else keys
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     if root.is_symlink() or root.stat().st_uid != os.geteuid():
         raise ValueError("Credential directory has unsafe ownership")
@@ -99,7 +116,7 @@ def install(values, root, *, keys=None, validator=None):
 
 def valid_generation(current, root, values, *, keys=None):
     """Permission drift and incomplete generations require atomic replacement."""
-    keys = KEYS if keys is None else keys
+    keys = credential_files(values) if keys is None else keys
     try:
         target = current.resolve(strict=True)
         if not current.is_symlink() or target.parent != root.resolve():
@@ -131,7 +148,7 @@ def valid_generation(current, root, values, *, keys=None):
 
 
 def main():
-    installed_role(production_only=False)
+    role = installed_role(production_only=False)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["emit", "install"])
     args = parser.parse_args()
@@ -139,12 +156,22 @@ def main():
     try:
         if args.action == "emit":
             values = {key: os.environ.get(key, "") for key in KEYS}
+            comicvine = os.environ.get(MYLAR_KEY, "").strip()
+            if role == "production" and comicvine:
+                values[MYLAR_KEY] = comicvine
             validate(values)
             json.dump(values, sys.stdout)
         else:
             if os.geteuid() != 0:
                 raise ValueError("Installer must run as root")
-            install(json.load(sys.stdin), Path("/var/lib/nixflix-secrets"))
+            values = json.load(sys.stdin)
+            if (
+                role != "production"
+                and isinstance(values, dict)
+                and MYLAR_KEY in values
+            ):
+                raise ValueError("Mylar credential is production-only")
+            install(values, Path("/var/lib/nixflix-secrets"))
     except (ValueError, OSError, KeyError):
         sys.exit("Secret provisioning failed; no credential values were printed.")
 

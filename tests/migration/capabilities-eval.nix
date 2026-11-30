@@ -62,8 +62,9 @@ assert cfg.fateflix.secrets.project == "nixflix-staging";
 assert secretManifest.project.name == "nixflix-staging";
 assert builtins.attrNames secretManifest.profiles == [ "default" ];
 assert
-  builtins.attrNames secretManifest.profiles.default
-  == builtins.attrNames productionManifest.profiles.default;
+  secretManifest.profiles.default
+  == builtins.removeAttrs productionManifest.profiles.default [ "MYLAR_COMICVINE_API_KEY" ];
+assert !productionManifest.profiles.default.MYLAR_COMICVINE_API_KEY.required;
 assert productionManifest.project.name == "nixflix";
 assert prod.config.fateflix.secrets.credentialDirectory == cfg.fateflix.secrets.credentialDirectory;
 assert cfg.fateflix.storage.capacity.probeMaxAge == 180;
