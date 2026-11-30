@@ -71,6 +71,13 @@ pkgs.testers.runNixOSTest {
         tcpdump
       ];
 
+      systemd.services.dns-leak-capture.serviceConfig = {
+        Type = "exec";
+        ExecStart = "${pkgs.tcpdump}/bin/tcpdump -i eth0 -n -w /tmp/dns-leak.pcap 'udp port 53'";
+        KillSignal = "SIGINT";
+        TimeoutStopSec = "15s";
+      };
+
       # vpn-confinement routes WireGuard's own UDP via veth/bridge (source 192.168.15.x).
       # Without MASQUERADE the server can't route back to 192.168.15.x, so the
       # WireGuard handshake never completes.
@@ -155,8 +162,13 @@ pkgs.testers.runNixOSTest {
     assert "10.100.0.1" in dns_rules, f"VPN DNS server not in dns-fw chain: {dns_rules}"
     assert "DROP" in dns_rules, f"DROP rule missing from dns-fw chain: {dns_rules}"
 
-    # Start tcpdump on the host-facing interface to capture any DNS packets that escape the namespace
-    client.succeed("nohup tcpdump -i eth0 -n 'udp port 53' -w /tmp/dns-leak.pcap >/dev/null 2>&1 & echo $! > /tmp/tcpdump.pid")
+    # Wait for tcpdump to start listening on the host-facing interface before issuing DNS queries.
+    client.succeed("systemctl start dns-leak-capture.service")
+    client.wait_until_succeeds(
+        "journalctl -b -u dns-leak-capture.service --no-pager -o cat"
+        " | grep -F 'listening on eth0,' >/dev/null",
+        timeout=30,
+    )
 
     # DNS resolves correctly using the explicit VPN DNS server from inside the wg namespace
     # First ensure the WireGuard handshake has completed (tunnel is idle until first packet)
@@ -173,8 +185,15 @@ pkgs.testers.runNixOSTest {
     # dnsmasq log confirms the queries were served through the VPN DNS server
     server.succeed("grep -q 'test.vpn.local' /var/log/dnsmasq-queries.log")
 
+    # A synchronous stop waits for tcpdump to close and flush the capture.
+    client.succeed("systemctl is-active --quiet dns-leak-capture.service")
+    client.succeed("systemctl stop dns-leak-capture.service")
+    capture_status = client.succeed(
+        "systemctl show dns-leak-capture.service -p Result -p ExecMainStatus"
+    )
+    assert {"Result=success", "ExecMainStatus=0"} <= set(capture_status.splitlines()), capture_status
+
     # tcpdump shows zero DNS packets on the host-facing interface — no leak
-    client.succeed("pkill tcpdump || true")
     leaked = client.succeed("tcpdump -r /tmp/dns-leak.pcap -nn 2>/dev/null | wc -l").strip()
     assert int(leaked) == 0, f"DNS leak detected: {leaked} packet(s) escaped the namespace on eth0"
 
