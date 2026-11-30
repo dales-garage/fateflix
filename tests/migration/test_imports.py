@@ -160,6 +160,21 @@ class IntakeTests(unittest.TestCase):
             self.queue.scan(job, "data/file.mkv", "source_scan")
         self.assertIsNone(job["source_scan_task"])
 
+    def test_import_scan_uses_the_configured_stash_root_spelling(self):
+        for root in ("data", "/data"):
+            with self.subTest(root=root):
+                response = {"configuration": {"general": {"stashes": [{"path": root}]}}}
+                job = {"key": "whisparr-1"}
+                with patch.object(
+                    self.queue,
+                    "api",
+                    side_effect=[response, {"metadataScan": "12"}],
+                ) as api, patch.object(self.queue, "wait_stash"):
+                    self.queue.scan(job, "/data/studio/scene.mp4", "source_scan")
+                options = api.call_args.args[1]["input"]
+                self.assertEqual(options["paths"], [root + "/studio/scene.mp4"])
+                self.assertTrue(options["scanGeneratePhashes"])
+
     def test_new_import_does_not_duplicate_an_existing_backfill_job(self):
         self.queue.save(
             {
@@ -307,6 +322,8 @@ class StashFixture(imports.Imports):
 
     def api(self, query, variables=None):
         v = variables or {}
+        if "stashes{path}" in query:
+            return {"configuration": {"general": {"stashes": [{"path": "data"}]}}}
         if "findFiles(" in query:
             return {"findFiles": {"count": 1, "files": [deepcopy(self.source_file)]}}
         if "findScenes(" in query:

@@ -231,11 +231,30 @@ class Imports(media.Queue):
             time.sleep(2)
         raise media.Halt("Stash task exceeded ten minutes")
 
+    def stash_scan_path(self, path):
+        canonical = PurePosixPath("/") / path
+        config = self.api("{configuration{general{stashes{path}}}}")
+        roots = [
+            PurePosixPath(stash["path"])
+            for stash in config["configuration"]["general"]["stashes"]
+        ]
+        matches = [
+            root
+            for root in roots
+            if canonical.is_relative_to(PurePosixPath("/") / root)
+        ]
+        if not matches:
+            raise media.Halt("Stash has no configured library for the import path")
+        root = max(
+            matches, key=lambda candidate: len((PurePosixPath("/") / candidate).parts)
+        )
+        return str(root / canonical.relative_to(PurePosixPath("/") / root))
+
     def scan(self, job, path, label):
         key = label + "_task"
         if not job.get(key):
             options = {
-                "paths": [path],
+                "paths": [self.stash_scan_path(path)],
                 "rescan": True,
                 "scanGeneratePhashes": label == "source_scan",
             }
@@ -464,7 +483,10 @@ class Imports(media.Queue):
         record_path = self.state / "backfill-scan.json"
         record = json.loads(record_path.read_text()) if record_path.exists() else {}
         if not record.get("task") or record.get("finished"):
-            options = {"paths": [self.cfg["stashRoot"]], "rescan": False}
+            options = {
+                "paths": [self.stash_scan_path(self.cfg["stashRoot"])],
+                "rescan": False,
+            }
             for name in (
                 "Covers",
                 "Previews",
