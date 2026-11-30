@@ -82,6 +82,15 @@ assert builtins.all
     staging.config
   ];
 assert cfg.systemd.services.fateflix-download-policy.enable;
+assert cfg.systemd.services.fateflix-download-policy.serviceConfig.ProtectSystem == "strict";
+assert
+  cfg.systemd.services.fateflix-download-policy.serviceConfig.ReadWritePaths == [
+    "-/var/lib/prowlarr"
+  ];
+assert
+  cfg.systemd.services.fateflix-download-policy.serviceConfig.ReadOnlyPaths == [
+    "-/var/lib/prowlarr/prowlarr.db"
+  ];
 assert !(staging.config.systemd.services ? fateflix-download-policy);
 assert sab.download_free == "500G" && sab.complete_free == "500G";
 assert sab.fulldisk_autoresume == 0;
