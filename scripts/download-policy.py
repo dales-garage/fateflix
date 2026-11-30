@@ -28,6 +28,10 @@ def wait_for_api(call, deadline):
     raise TimeoutError("Application readiness deadline exceeded")
 
 
+def protocol_name(record):
+    return str(record.get("protocol", "")).lower().removesuffix("downloadprotocol")
+
+
 def reconcile(call, *, prowlarr=False, torrents=False, usenet=True):
     """Only PUT changed records; enabling a protocol never enables a client."""
     denied = {
@@ -37,7 +41,7 @@ def reconcile(call, *, prowlarr=False, torrents=False, usenet=True):
     }
     for resource in ["downloadclient", "indexer"]:
         for record in call("GET", resource):
-            if str(record.get("protocol", "")).lower() not in denied:
+            if protocol_name(record) not in denied:
                 continue
             changed = False
             for field in (
@@ -52,14 +56,24 @@ def reconcile(call, *, prowlarr=False, torrents=False, usenet=True):
                 call("PUT", f"{resource}/{record['id']}", record)
     # Arr validates that at least one protocol is enabled on a delay profile.
     # With neither allowed, disabling all clients/indexers already blocks grabs.
-    if not prowlarr and (torrents or usenet):
+    if not prowlarr and len(denied) == 1:
         for profile in call("GET", "delayprofile"):
             previous = dict(profile)
-            if not torrents:
+            if "items" in profile:
+                # Newer Lidarr uses per-protocol items rather than boolean flags.
+                profile["items"] = [
+                    (
+                        {**item, "allowed": protocol_name(item) not in denied}
+                        if protocol_name(item) in {"torrent", "usenet"}
+                        else item
+                    )
+                    for item in profile["items"]
+                ]
+            elif not torrents:
                 profile["enableTorrent"] = False
                 profile["enableUsenet"] = True
                 profile["preferredProtocol"] = "usenet"
-            if not usenet:
+            elif not usenet:
                 profile["enableUsenet"] = False
                 profile["enableTorrent"] = True
                 profile["preferredProtocol"] = "torrent"

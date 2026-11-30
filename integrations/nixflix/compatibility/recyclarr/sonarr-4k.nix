@@ -18,6 +18,20 @@ in
       {
         trash_id = "dfa5eaae7894077ad6449169b6eb03e0";
         reset_unmatched_scores.enabled = true;
+        upgrade = {
+          allowed = true;
+          until_quality = "WEB 2160p";
+        };
+        qualities = [
+          {
+            name = "WEB 2160p";
+            qualities = [
+              "WEBDL-2160p"
+              "WEBRip-2160p"
+            ];
+          }
+          { name = "Bluray-2160p"; }
+        ];
       }
     ];
   };
