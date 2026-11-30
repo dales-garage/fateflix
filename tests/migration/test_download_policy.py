@@ -117,6 +117,41 @@ class DownloadPolicyTests(unittest.TestCase):
             ],
         )
 
+    def test_lidarr_protocols_and_delay_items_use_the_usenet_policy(self):
+        state = {
+            "downloadclient": [
+                {"id": 1, "protocol": "TorrentDownloadProtocol", "enable": True}
+            ],
+            "indexer": [
+                {"id": 2, "protocol": "TorrentDownloadProtocol", "enableRss": True}
+            ],
+            "delayprofile": [
+                {
+                    "id": 3,
+                    "items": [
+                        {
+                            "protocol": "UsenetDownloadProtocol",
+                            "allowed": False,
+                            "delay": 10,
+                        },
+                        {
+                            "protocol": "TorrentDownloadProtocol",
+                            "allowed": True,
+                            "delay": 30,
+                        },
+                    ],
+                }
+            ],
+        }
+        self.assertEqual(len(self.run_policy(state)), 3)
+        self.assertFalse(state["downloadclient"][0]["enable"])
+        self.assertFalse(state["indexer"][0]["enableRss"])
+        items = state["delayprofile"][0]["items"]
+        self.assertEqual(
+            [(i["allowed"], i["delay"]) for i in items], [(True, 10), (False, 30)]
+        )
+        self.assertEqual([], self.run_policy(state))
+
     def test_disabling_both_protocols_preserves_a_valid_delay_profile(self):
         state = {
             "downloadclient": [
