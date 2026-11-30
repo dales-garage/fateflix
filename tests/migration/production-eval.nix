@@ -22,6 +22,10 @@ let
   ];
 in
 assert cfg.fateflix.host.role == "production";
+assert pkgs.lib.versions.major cfg.services.whisparr.package.version == "3";
+assert cfg.services.whisparr.dataDir == "/var/lib/whisparr-eros";
+assert
+  cfg.systemd.services.nixflix-import-worker.serviceConfig.StateDirectory == "nixflix-eros-imports";
 assert cfg.services.plex.package.version == plexPass.version;
 assert cfg.systemd.services.plex.serviceConfig.KillMode == "mixed";
 assert pkgs.lib.hasInfix "stop-plex.py" cfg.systemd.services.plex.serviceConfig.ExecStop;
@@ -143,7 +147,9 @@ assert builtins.all (
 assert builtins.all (name: builtins.elem "data.mount" cfg.systemd.services.${name}.bindsTo) native;
 assert builtins.all (
   name:
-  cfg.systemd.services.${name}.unitConfig.ConditionPathExists == [
+  cfg.systemd.services.${name}.unitConfig.ConditionPathExists
+  == (pkgs.lib.optional (name == "whisparr") "/var/lib/whisparr-eros/.eros-migration-verified")
+  ++ [
     "/var/lib/nixflix-migration/ready/${name}"
     "!/var/lib/nixflix-gitops/holds/all"
     "!/var/lib/nixflix-gitops/holds/${name}"

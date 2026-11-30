@@ -5,10 +5,7 @@
       den.aspects.media-server
       den.aspects.deployment
     ];
-    nixos.fateflix = {
-      host.role = "production";
-      media.whisparrEros = true;
-    };
+    nixos.fateflix.host.role = "production";
   };
   flake.nixosConfigurations.fateflix = inputs.self.nixosConfigurations.nixflix-production;
   flake.nixosConfigurations.nixflix = inputs.self.nixosConfigurations.nixflix-production;

@@ -16,11 +16,16 @@ let
   arr = import ../../lib/arr-packages.nix { inherit pkgs media; };
 in
 {
-  options.fateflix.media.whisparrEros = lib.mkEnableOption "Whisparr Eros with a migrated v3 library";
+  options.fateflix.media.whisparrEros = lib.mkOption {
+    type = lib.types.bool;
+    default = config.fateflix.host.role == "production";
+    defaultText = lib.literalExpression ''config.fateflix.host.role == "production"'';
+    description = "Use Whisparr Eros with a migrated v3 library.";
+  };
   config = {
     systemd.services.whisparr.unitConfig.ConditionPathExists = lib.mkIf (
       config.fateflix.media.whisparrEros && config.fateflix.host.role == "production"
-    ) [ "${config.services.whisparr.dataDir}/.eros-migration-verified" ];
+    ) (lib.mkBefore [ "${config.services.whisparr.dataDir}/.eros-migration-verified" ]);
     nixflix = {
       prowlarr.package = arr.prowlarr;
       radarr.package = arr.radarr;
