@@ -27,8 +27,9 @@ CI rejects newly discovered literal pins or manifest entries without ownership.
 | Dependency | Update mechanism |
 | --- | --- |
 | Native services, kernel patches, Python/Node libraries, build and documentation tools | Renovate refreshes the three Nixpkgs locks; host release channel, kernel series and interpreter compatibility remain reviewed choices |
+| Whisparr v2 | Built from the locked `nixpkgs-media` package with a tested release-title parser patch |
 | Plex Media Server | The supplemental updater verifies both Linux pins from the authenticated Plex Pass feed |
-| Notifiarr, Maintainerr, Whisparr v2, Caddy replace-response | Renovate discovers versions/commits; the trusted artifact helper generates source and dependency hashes |
+| Notifiarr, Maintainerr, Caddy replace-response | Renovate discovers versions/commits; the trusted artifact helper generates source and dependency hashes |
 | Mylar3 and Stash | Renovate discovers container digests in `hosts/nixflix/containers.json` |
 | Apprise | Supplemental refresh resolves `docker.io/caronc/apprise:latest`, requires Linux amd64 and pins the registry's top-level digest |
 | Jellyfin plugin catalog | Supplemental refresh uses the existing ABI-aware source aggregator and verified download hashes |

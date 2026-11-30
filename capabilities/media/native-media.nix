@@ -1,9 +1,4 @@
-{
-  config,
-  pkgs,
-  lib,
-  ...
-}:
+{ config, lib, ... }:
 let
   local = builtins.fromJSON (builtins.readFile ../../hosts/nixflix/local-services.json);
   mediaServices = import ../../lib/media-services.nix { inherit lib local; };
@@ -68,7 +63,6 @@ in
   };
   services.whisparr = {
     enable = true;
-    package = pkgs.callPackage ../../pkgs/whisparr { };
     group = "media";
     dataDir = "/var/lib/whisparr";
   };

@@ -19,7 +19,6 @@ UPDATERS = {
             "pkgs/plex-pass/sources.json",
         ],
     ),
-    "whisparr": (["python3", "pkgs/whisparr/update.py"], ["pkgs/whisparr/default.nix"]),
     "notifiarr": (
         ["python3", "pkgs/notifiarr/update.py"],
         ["pkgs/notifiarr/default.nix"],

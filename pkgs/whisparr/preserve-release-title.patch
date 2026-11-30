@@ -1,0 +1,83 @@
+diff --git a/src/NzbDrone.Core/Parser/Model/ParsedEpisodeInfo.cs b/src/NzbDrone.Core/Parser/Model/ParsedEpisodeInfo.cs
+--- a/src/NzbDrone.Core/Parser/Model/ParsedEpisodeInfo.cs
++++ b/src/NzbDrone.Core/Parser/Model/ParsedEpisodeInfo.cs
+@@ -7,6 +7,7 @@
+     public class ParsedEpisodeInfo
+     {
+         public string ReleaseTitle { get; set; }
++        internal string OriginalReleaseTitle { get; set; }
+         public string SeriesTitle { get; set; } // Site Title
+         public SeriesTitleInfo SeriesTitleInfo { get; set; }
+         public QualityModel Quality { get; set; }
+diff --git a/src/NzbDrone.Core/Parser/Parser.cs b/src/NzbDrone.Core/Parser/Parser.cs
+--- a/src/NzbDrone.Core/Parser/Parser.cs
++++ b/src/NzbDrone.Core/Parser/Parser.cs
+@@ -403,6 +403,9 @@
+
+                             if (result != null)
+                             {
++                                // Release-title custom formats need codec and container markers.
++                                result.OriginalReleaseTitle = title;
++
+                                 result.Languages = LanguageParser.ParseLanguages(releaseTitle);
+                                 Logger.Debug("Languages parsed: {0}", string.Join(", ", result.Languages));
+
+diff --git a/src/NzbDrone.Core/CustomFormats/Specifications/ReleaseTitleSpecification.cs b/src/NzbDrone.Core/CustomFormats/Specifications/ReleaseTitleSpecification.cs
+--- a/src/NzbDrone.Core/CustomFormats/Specifications/ReleaseTitleSpecification.cs
++++ b/src/NzbDrone.Core/CustomFormats/Specifications/ReleaseTitleSpecification.cs
+@@ -8,7 +8,7 @@
+
+         protected override bool IsSatisfiedByWithoutNegate(CustomFormatInput input)
+         {
+-            return MatchString(input.EpisodeInfo?.ReleaseTitle) || MatchString(input.Filename);
++            return MatchString(input.EpisodeInfo?.OriginalReleaseTitle ?? input.EpisodeInfo?.ReleaseTitle) || MatchString(input.Filename);
+         }
+     }
+ }
+diff --git a/src/NzbDrone.Core/CustomFormats/CustomFormatCalculationService.cs b/src/NzbDrone.Core/CustomFormats/CustomFormatCalculationService.cs
+--- a/src/NzbDrone.Core/CustomFormats/CustomFormatCalculationService.cs
++++ b/src/NzbDrone.Core/CustomFormats/CustomFormatCalculationService.cs
+@@ -65,6 +65,7 @@
+             {
+                 SeriesTitle = series.Title,
+                 ReleaseTitle = parsed?.ReleaseTitle ?? blocklist.SourceTitle,
++                OriginalReleaseTitle = blocklist.SourceTitle,
+                 Quality = blocklist.Quality,
+                 Languages = blocklist.Languages,
+                 ReleaseGroup = parsed?.ReleaseGroup
+@@ -93,6 +94,7 @@
+             {
+                 SeriesTitle = series.Title,
+                 ReleaseTitle = parsed?.ReleaseTitle ?? history.SourceTitle,
++                OriginalReleaseTitle = history.SourceTitle,
+                 Quality = history.Quality,
+                 Languages = history.Languages,
+                 ReleaseGroup = parsed?.ReleaseGroup,
+diff --git a/src/NzbDrone.Core.Test/ParserTests/ParserFixture.cs b/src/NzbDrone.Core.Test/ParserTests/ParserFixture.cs
+--- a/src/NzbDrone.Core.Test/ParserTests/ParserFixture.cs
++++ b/src/NzbDrone.Core.Test/ParserTests/ParserFixture.cs
+@@ -1,5 +1,6 @@
+ using FluentAssertions;
+ using NUnit.Framework;
++using NzbDrone.Core.CustomFormats;
+ using NzbDrone.Core.Parser;
+ using NzbDrone.Core.Qualities;
+ using NzbDrone.Core.Test.Framework;
+@@ -109,6 +110,17 @@
+             Parser.Parser.ParseTitle(title).Quality.ResolutionDetectionSource.Should().Be(QualityDetectionSource.Extension);
+         }
+
++        [TestCase("Series.23.01.23.720p.HDTV.x265.mp4", @"\bx265\.mp4$", true)]
++        [TestCase("Series.23.01.23.720p.HDTV.x264.MP4-Group", @"\bx264\.mp4\b", true)]
++        [TestCase("Series.23.01.23.720p.HDTV.AV1.mkv", @"\bav1\.mp4$", false)]
++        public void should_match_original_title_in_custom_formats(string title, string pattern, bool matches)
++        {
++            var result = Parser.Parser.ParseTitle(title);
++            result.AirDate.Should().Be("2023-01-23");
++            var specification = new ReleaseTitleSpecification { Value = pattern };
++            specification.IsSatisfiedBy(new CustomFormatInput { EpisodeInfo = result }).Should().Be(matches);
++        }
++
+         [TestCase("Series.23.01.23.Chained.Title.mkv", "Series.23.01.23.Chained.Title")]
+         public void should_parse_releasetitle(string path, string releaseTitle)
+         {

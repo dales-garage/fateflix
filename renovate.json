@@ -162,18 +162,6 @@
     {
       "customType": "regex",
       "managerFilePatterns": [
-        "/^\\.github/package-versions\\.json$/"
-      ],
-      "matchStrings": [
-        "\"(?<depName>Whisparr/Whisparr)\"\\s*:\\s*\"(?<currentValue>[^\" ]+)\""
-      ],
-      "datasourceTemplate": "github-releases",
-      "versioningTemplate": "regex:^(?<major>2)\\.(?<minor>\\d+)\\.(?<patch>\\d+)-release\\.(?<build>\\d+)$",
-      "extractVersionTemplate": "^v(?<version>.*)$"
-    },
-    {
-      "customType": "regex",
-      "managerFilePatterns": [
         "/^\\.github/workflows/ci\\.yml$/"
       ],
       "matchStrings": [

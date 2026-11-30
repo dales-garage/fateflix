@@ -5,6 +5,9 @@ custom formats, each scored 100 in existing profiles. H.264 retains its fallback
 eligibility. Quality ordering, unrelated custom-format scores, minimum scores,
 upgrade cutoffs and upgrade enablement are preserved. Codec preferences apply
 within Whisparr's existing quality ranking and depend on release-title labels.
+The downstream Whisparr package preserves numeric codec labels and container
+extensions for custom-format matching. MP4-specific scores depend on the
+release title advertising that container.
 The unrelated old `Custom_HEVC_x265` format is preserved; it was a language rule
 with a zero score rather than an effective codec preference.
 The bounded reconciliation waits up to two minutes for Whisparr's API during

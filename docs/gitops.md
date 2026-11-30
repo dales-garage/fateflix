@@ -47,8 +47,8 @@ actually ran successfully.
 
 | Group | Updates | Owner |
 | --- | --- | --- |
-| System dependencies | Flake lock revisions, Caddy replace-response commit/hash, Navidrome generated plugin options | Renovate plus artifact helper |
-| Media applications | Mylar3/Stash digests, Maintainerr, Notifiarr and Whisparr v2 | Renovate plus artifact helper |
+| System dependencies | Flake lock revisions including Whisparr v2, Caddy replace-response commit/hash, Navidrome generated plugin options | Renovate plus artifact helper |
+| Media applications | Mylar3/Stash digests, Maintainerr and Notifiarr | Renovate plus artifact helper |
 | Supplemental dependencies | Apprise digest and ABI-aware Jellyfin catalog | Post-Renovate-merge hook; scheduled/manual fallback |
 | CI tooling | GitHub Actions and runtime versions recognized by that manager | Renovate |
 | Major upgrades | Explicit major releases stay in separate PRs | Renovate; manual review |

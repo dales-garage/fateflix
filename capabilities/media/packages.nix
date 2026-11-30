@@ -30,6 +30,7 @@ in
     tautulli.package = media.tautulli;
     audiobookshelf.package = media.audiobookshelf;
     plex.package = import ../../pkgs/plex-pass { pkgs = media; };
+    whisparr.package = media.callPackage ../../pkgs/whisparr { };
     # 3.5.1 updates the bundled Node runtime requirement without changing the
     # dependency lock. Use the fresh package set's patched Node 22 runtime.
     seerr.package =
