@@ -44,4 +44,6 @@ if __name__ == "__main__":
     try:
         configure(Path(sys.argv[1]), Path(sys.argv[2]))
     except (OSError, ValueError, configparser.Error):
-        sys.exit("Unable to configure the Mylar Comic Vine credential (values suppressed).")
+        sys.exit(
+            "Unable to configure the Mylar Comic Vine credential (values suppressed)."
+        )

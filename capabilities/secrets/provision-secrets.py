@@ -165,7 +165,11 @@ def main():
             if os.geteuid() != 0:
                 raise ValueError("Installer must run as root")
             values = json.load(sys.stdin)
-            if role != "production" and isinstance(values, dict) and MYLAR_KEY in values:
+            if (
+                role != "production"
+                and isinstance(values, dict)
+                and MYLAR_KEY in values
+            ):
                 raise ValueError("Mylar credential is production-only")
             install(values, Path("/var/lib/nixflix-secrets"))
     except (ValueError, OSError, KeyError):
