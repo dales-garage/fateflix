@@ -171,7 +171,12 @@ def deliver(cfg, event):
     req = urllib.request.Request(
         cfg["webhook"],
         data=json.dumps(payload(cfg, event)).encode(),
-        headers={"Content-Type": "application/json", "Accept": "application/json"},
+        headers={
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            # Identify the bridge explicitly when using Notifiarr's webhook API.
+            "User-Agent": "Fateflix-FreeCORE-Alert-Bridge/1.0",
+        },
         method="POST",
     )
     with urllib.request.build_opener(NoRedirect()).open(req, timeout=10) as response:
