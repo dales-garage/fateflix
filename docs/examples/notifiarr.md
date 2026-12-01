@@ -60,6 +60,13 @@ The separate SecretSpec profile resolves the key and atomically installs it at
 `/var/lib/nixflix-secrets/notifiarr-api-key`. After rotating a key, reprovision it
 and restart both `notifiarr` and `notifiarr-connections`.
 
+The Lidarr backup integrity check uses the existing Lidarr Forms login for the
+ZIP download. On production, Notifiarr reads the optional
+`/var/lib/nixflix-secrets/notifiarr-lidarr-login.json` file at startup. Store the
+`username` and `password` as JSON strings in this root-owned mode-0600 file.
+Refresh the file from the Lidarr login in Passage after rotating that login,
+then restart `notifiarr`.
+
 Production changes deploy through Comin from reviewed `main`. Use a checkout
 of the intended reviewed revision when running the provisioner; see
 [GitOps and updates](../gitops.md) for deployment and recovery.

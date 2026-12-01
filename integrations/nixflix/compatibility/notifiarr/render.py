@@ -17,6 +17,11 @@ def resolve(value):
     if "_secret" not in value:
         return {key: resolve(item) for key, item in value.items()}
     path = Path(value["_secret"])
+    if value.get("optional"):
+        try:
+            path.stat()
+        except FileNotFoundError:
+            return ""
     fmt = value.get("format", "text")
     keys = value.get("key", [])
     if fmt == "xml":

@@ -167,6 +167,24 @@ class NotifiarrTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 resolve(data)
 
+    def test_optional_lidarr_login_is_resolved_only_when_provisioned(self):
+        with tempfile.TemporaryDirectory() as directory:
+            login = Path(directory) / "lidarr-login.json"
+            data = {
+                field: {
+                    "_secret": str(login),
+                    "format": "json",
+                    "key": [field],
+                    "optional": True,
+                }
+                for field in ("username", "password")
+            }
+            self.assertEqual(resolve(data), {"username": "", "password": ""})
+            login.write_text('{"username":"fixture","password":"fixture-password"}')
+            self.assertEqual(
+                resolve(data), {"username": "fixture", "password": "fixture-password"}
+            )
+
     def test_update_existing_without_duplicates_or_mutation(self):
         existing = [
             {
