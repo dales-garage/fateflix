@@ -170,6 +170,10 @@ class Alerts(unittest.TestCase):
         )
         with patch.object(bridge.urllib.request, "build_opener", return_value=opener):
             bridge.deliver(cfg, event)
+        request = opener.open.call_args.args[0]
+        self.assertEqual(
+            request.get_header("User-agent"), "Fateflix-FreeCORE-Alert-Bridge/1.0"
+        )
 
     def test_webhook_and_channel_validation(self):
         cfg = {
