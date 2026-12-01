@@ -21,6 +21,12 @@ let
     url = services.origin name;
     api_key = arrKey name;
   };
+  lidarrLogin = field: {
+    _secret = "/var/lib/nixflix-secrets/notifiarr-lidarr-login.json";
+    format = "json";
+    key = [ field ];
+    optional = true;
+  };
   bazarrNames = [
     "bazarr"
     "bazarr-4k"
@@ -83,7 +89,15 @@ in
             http_log = "/var/lib/notifiarr/http.log";
             sonarr = map app (lib.filter (lib.hasPrefix "sonarr") arrNames);
             radarr = map app (lib.filter (lib.hasPrefix "radarr") arrNames);
-            lidarr = map app (lib.filter (name: name == "lidarr") arrNames);
+            # The backup ZIP uses Forms authentication even though the list uses the API key.
+            lidarr = map (
+              name:
+              app name
+              // {
+                username = lidarrLogin "username";
+                password = lidarrLogin "password";
+              }
+            ) (lib.filter (name: name == "lidarr") arrNames);
             prowlarr = map app (lib.filter (name: name == "prowlarr") arrNames);
             readarr = map app (lib.filter (name: name == "readarr") arrNames);
             sabnzbd = lib.optional config.nixflix.usenetClients.sabnzbd.enable {
