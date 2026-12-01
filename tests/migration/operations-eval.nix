@@ -17,6 +17,13 @@ let
   customChronyServers =
     (host.extendModules { modules = [ { services.chrony.servers = [ "chrony.example.invalid" ]; } ]; })
     .config.services.chrony.servers;
+  pathParserTarget = ":/root/.stash/plugins/community/pathParser";
+  pathParserVolumes =
+    role:
+    builtins.filter (pkgs.lib.hasInfix pathParserTarget) role.virtualisation.quadlet.containers.podman-stash.containerConfig.Volume;
+  pathParserPackage = pkgs.lib.removeSuffix "${pathParserTarget}:ro" (
+    builtins.head (pathParserVolumes cfg)
+  );
   chronyConfig =
     role:
     let
@@ -118,6 +125,9 @@ assert pkgs.lib.hasInfix "/var/lib/nixflix-secrets/current/mylar-comicvine"
 assert
   !(pkgs.lib.hasInfix "configure-mylar-comicvine.py" staging.config.systemd.services.podman-mylar3.preStart);
 assert pkgs.lib.hasInfix "enabled" cfg.systemd.services.podman-stash.preStart;
+assert builtins.all (
+  role: pathParserVolumes role == [ "${pathParserPackage}${pathParserTarget}:ro" ]
+) roles;
 assert pkgs.lib.hasInfix "/usr/bin/ffmpeg /usr/bin/ffprobe disabled"
   disabled.systemd.services.podman-stash.preStart;
 assert disabled.services.plex.accelerationDevices == [ ];
@@ -155,6 +165,10 @@ assert
     "http://127.0.0.1:9199/health"
   ];
 pkgs.runCommand "operations-eval" { } ''
+  # Stash discovers the hook by YAML and only upgrades packages with a manifest.
+  grep -F 'Scene.Create.Post' ${pathParserPackage}/pathParser.yml
+  test ! -e ${pathParserPackage}/manifest
+  ${pkgs.nodejs}/bin/node ${./test-stash-path-parser.cjs} ${pathParserPackage}/pathParser.js
   ${pkgs.lib.concatMapStringsSep "\n" (role: ''
     # -p parses and prints only; it never runs a time daemon or sets the clock.
     ${role.services.chrony.package}/bin/chronyd -p -f ${chronyConfig role} > chrony.conf

@@ -1,0 +1,87 @@
+--- a/plugins/pathParser/pathParser.js
++++ b/plugins/pathParser/pathParser.js
+@@ -1,3 +1,4 @@
++// FateFlix patch: handle strict-mode scene hooks and unmatched scan paths.
+ // Common Patterns
+ var patterns = {
+   movieTitleAndYear: /(.+) \(\d{4}\)/,
+@@ -62,7 +63,7 @@
+       case "scene":
+         var id = getId(input.Args);
+         initBasePaths();
+-        matchRuleWithSceneId(id, applyRule);
++        matchRuleWithSceneId(id, applyRule, true);
+         break;
+
+       case "image":
+@@ -227,7 +228,8 @@
+
+ // Get scene/image id from input args
+ function getId(inputArgs) {
+-  if ((id = inputArgs.hookContext.id) == null) {
++  var id = inputArgs.hookContext.id;
++  if (id == null) {
+     throw "Input is missing id";
+   }
+
+@@ -235,7 +237,7 @@
+ }
+
+ // Apply callback function to first matching rule for id
+-function matchRuleWithSceneId(sceneId, cb) {
++function matchRuleWithSceneId(sceneId, cb, skipUnmatched) {
+   var query =
+     "\
+   query FindScene($findSceneId: ID) {\
+@@ -256,16 +258,11 @@
+   }
+
+   for (var i = 0; i < result.findScene.files.length; i++) {
+-    try {
+-      matchRuleWithPath(sceneId, result.findScene.files[i].path, cb);
+-
++    if (matchRuleWithPath(sceneId, result.findScene.files[i].path, cb)) {
+       if (DEBUG && bufferedOutput !== null && bufferedOutput !== "") {
+         log.Info("[PathParser] " + bufferedOutput);
+       }
+-
+       return;
+-    } catch (e) {
+-      continue;
+     }
+   }
+
+@@ -273,7 +270,9 @@
+     log.Info("[PathParser] " + bufferedOutput);
+   }
+
+-  throw "No rule matches id: " + sceneId;
++  if (!skipUnmatched) {
++    throw "No rule matches id: " + sceneId;
++  }
+ }
+
+ // Apply callback to first matching rule for path
+@@ -307,12 +306,12 @@
+
+       log.Debug("[PathParser] Rule: " + rules[i].name + "\nPath: " + path);
+       cb(sceneId, rules[i].fields, sceneData);
+-      return;
++      return true;
+     }
+   }
+
+   bufferedOutput += "No matching rule!";
+-  throw "No matching rule for path: " + path;
++  return false;
+ }
+
+ // Test single rule
+@@ -322,6 +321,7 @@
+   }
+
+   var matchedParts = [];
++  var subMatches;
+   for (var i = 0; i < pattern.length; i++) {
+     if ((subMatches = testPattern(pattern[i], parts[i])) == null) {
+       return null;

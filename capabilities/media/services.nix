@@ -34,6 +34,7 @@ let
     ];
   };
   images = builtins.fromJSON (builtins.readFile ../../hosts/nixflix/containers.json);
+  stashPathParser = pkgs.callPackage ../../pkgs/stash-path-parser { };
   # Only these two applications still use containers; retired migration pins
   # remain in containers.json, not a second runtime port catalog here.
   containers = {
@@ -187,6 +188,9 @@ in
       if name == "stash" then
         [
           "/var/lib/nixflix-containers/stash/config:/root/.stash"
+          # Hide the old community package behind the read-only Nix build.
+          # The rest of Stash's plugins directory stays writable for updates.
+          "${stashPathParser}:/root/.stash/plugins/community/pathParser:ro"
           "/var/lib/nixflix-containers/stash/generated:/generated"
           "/var/lib/nixflix-containers/stash/metadata:/metadata"
           "/var/lib/nixflix-containers/stash/cache:/cache"
