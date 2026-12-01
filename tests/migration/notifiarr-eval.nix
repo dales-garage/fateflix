@@ -7,6 +7,7 @@ let
   cfg = host.config;
   client = cfg.nixflix.notifiarr;
   unit = cfg.systemd.services.notifiarr;
+  checkFor = name: pkgs.lib.findFirst (check: check.name == name) null client.settings.service;
   withoutReadarr =
     (host.extendModules { modules = [ { services.readarr.enable = pkgs.lib.mkForce false; } ]; })
     .config;
@@ -24,6 +25,21 @@ assert !staging.config.nixflix.notifiarr.enable;
 assert !(staging.config.systemd.services ? notifiarr);
 assert builtins.length client.settings.sonarr == 2;
 assert builtins.length client.settings.radarr == 2;
+assert builtins.all (
+  app:
+  app.username._secret == "/var/lib/nixflix-secrets/notifiarr-${app.name}-login.json"
+  && app.username.key == [ "username" ]
+  && app.password._secret == app.username._secret
+  && app.password.key == [ "password" ]
+  && app.username.optional
+  && app.password.optional
+) (client.settings.sonarr ++ client.settings.radarr ++ client.settings.lidarr);
+assert (checkFor "seerr").type == "http";
+assert (checkFor "seerr").check == "http://127.0.0.1:5055/api/v1/status";
+assert (checkFor "seerr").expect == "200";
+assert (checkFor "audiobookshelf").type == "http";
+assert (checkFor "audiobookshelf").check == "http://127.0.0.1:13378/ping";
+assert (checkFor "audiobookshelf").expect == "200";
 assert builtins.length client.settings.readarr == 1;
 assert withoutReadarr.nixflix.notifiarr.settings.readarr == [ ];
 assert client.settings.plex.token._secret == "/var/lib/plex/Plex Media Server/Preferences.xml";
