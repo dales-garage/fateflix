@@ -1,9 +1,26 @@
-{ config, lib, ... }:
+{
+  config,
+  inputs,
+  lib,
+  ...
+}:
 let
   local = builtins.fromJSON (builtins.readFile ../../hosts/nixflix/local-services.json);
   mediaServices = import ../../lib/media-services.nix { inherit lib local; };
 in
 {
+  # Use the module that matches the media package's session handling.
+  disabledModules = [ "services/misc/autobrr.nix" ];
+  imports = [ "${inputs.nixpkgs-media}/nixos/modules/services/misc/autobrr.nix" ];
+
+  services.autobrr = {
+    enable = config.fateflix.host.role == "production";
+    settings = {
+      host = "127.0.0.1";
+      checkForUpdates = false;
+    };
+  };
+
   services.bazarr = {
     enable = true;
     group = "media";
