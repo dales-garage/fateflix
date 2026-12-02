@@ -31,6 +31,9 @@ let
         }
       ];
     }).config;
+  noProtocols =
+    (host.extendModules { modules = [ { fateflix.downloads.usenet.allowed = lib.mkForce false; } ]; })
+    .config;
   noClients =
     (host.extendModules { modules = [ { fateflix.downloads.torrents.allowed = lib.mkForce true; } ]; })
     .config;
@@ -41,6 +44,11 @@ in
 assert !disabled.services.qbittorrent.enable;
 assert !disabled.services.transmission.enable;
 assert !disabled.services.flaresolverr.enable;
+assert disabled.services.autobrr.enable;
+assert disabled.services.autobrr.settings.host == "127.0.0.1";
+assert !disabled.services.autobrr.openFirewall;
+assert !noProtocols.services.autobrr.enable;
+assert !staging.config.services.autobrr.enable;
 assert builtins.all (name: !disabled.nixflix.downloadarr.${name}.enable) [
   "qbittorrent"
   "rtorrent"
