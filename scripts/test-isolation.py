@@ -20,13 +20,13 @@ NATIVE = [
     "bazarr-4k",
     "tautulli",
     "audiobookshelf",
-    "readarr",
     "whisparr",
 ]
 CONTAINERS = [
     "podman-" + n
     for n in [
         "mylar3",
+        "shelfarr",
         "apprise",
         "stash",
     ]

@@ -31,9 +31,9 @@ PORTS = {
     "bazarr-4k": 6777,
     "tautulli": 8181,
     "audiobookshelf": 13378,
-    "readarr": 8787,
     "whisparr": 6969,
     "podman-mylar3": 8090,
+    "podman-shelfarr": 5056,
     "podman-stash": 9999,
 }
 

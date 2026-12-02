@@ -5,7 +5,9 @@ let
     "10.42.0.0/24"
   ];
   localServices = builtins.fromJSON (builtins.readFile ./local-services.json);
-  ports = lib.unique ([ 80 ] ++ builtins.attrValues localServices.services);
+  ports = lib.unique (
+    [ 80 ] ++ builtins.attrValues (builtins.removeAttrs localServices.services [ "shelfarr" ])
+  );
 in
 {
   config = lib.mkIf (config.fateflix.host.role == "production") {

@@ -12,6 +12,7 @@ let
   httpHealthPaths = {
     audiobookshelf = "/ping";
     seerr = "/api/v1/status";
+    shelfarr = services.catalog.shelfarr.healthPath;
   };
   secret = path: format: key: {
     _secret = path;
@@ -103,7 +104,6 @@ in
             radarr = map appWithBackupLogin (lib.filter (lib.hasPrefix "radarr") arrNames);
             lidarr = map appWithBackupLogin (lib.filter (name: name == "lidarr") arrNames);
             prowlarr = map app (lib.filter (name: name == "prowlarr") arrNames);
-            readarr = map app (lib.filter (name: name == "readarr") arrNames);
             sabnzbd = lib.optional config.nixflix.usenetClients.sabnzbd.enable {
               name = "SABnzbd";
               interval = "5m";
@@ -158,6 +158,7 @@ in
                   "whisparr"
                   "audiobookshelf"
                   "mylar3"
+                  "shelfarr"
                   "stash"
                   "homepage"
                 ];

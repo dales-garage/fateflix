@@ -39,13 +39,14 @@ assert
     "radarr-4k"
     "lidarr"
     "prowlarr"
-    "readarr"
     "whisparr"
   ];
 assert services.activeArr staging == services.activeArr cfg;
 assert services.catalog.lidarr.apiVersion == "v1";
 assert services.catalog.prowlarr.apiVersion == "v1";
-assert services.catalog.readarr.apiVersion == "v1";
+assert !(services.catalog ? readarr);
+assert services.catalog.shelfarr.unit == "podman-shelfarr";
+assert services.catalog.shelfarr.healthPath == "/up";
 assert services.catalog.whisparr.apiVersion == "v3";
 assert services.catalog.homepage.unit == "homepage-dashboard";
 assert services.catalog.mylar3.unit == "podman-mylar3";

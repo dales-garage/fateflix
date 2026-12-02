@@ -9,7 +9,6 @@ let
     "radarr-4k"
     "lidarr"
     "prowlarr"
-    "readarr"
     "whisparr"
   ];
   nativeOrder = [
@@ -26,7 +25,6 @@ let
     "bazarr-4k"
     "tautulli"
     "audiobookshelf"
-    "readarr"
     "whisparr"
   ];
   widgetNames = [
@@ -90,7 +88,6 @@ let
                       lib.elem name [
                         "lidarr"
                         "prowlarr"
-                        "readarr"
                       ]
                     then
                       "v1"
@@ -104,11 +101,13 @@ let
             // lib.optionalAttrs (lib.elem name [
               "mylar3"
               "stash"
+              "shelfarr"
             ]) { unit = "podman-${name}"; }
             // lib.optionalAttrs (name == "seeme") {
               aliasOf = "seerr";
               unit = "seerr";
             }
+            // lib.optionalAttrs (name == "shelfarr") { healthPath = "/up"; }
             // lib.optionalAttrs (name == "plex") { dashboardPath = "/web/"; }
           ) local.services;
         }

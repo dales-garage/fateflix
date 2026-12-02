@@ -31,9 +31,6 @@ let
     (host.extendModules {
       modules = [ { fateflix.playback.acceleration = pkgs.lib.mkForce "software"; } ];
     }).config;
-  withoutReadarr =
-    (host.extendModules { modules = [ { services.readarr.enable = pkgs.lib.mkForce false; } ]; })
-    .config;
   sab = cfg.nixflix.usenetClients.sabnzbd.settings.misc;
   healthHttpChecks = builtins.filter (
     check: pkgs.lib.hasPrefix "http://127.0.0.1:9199/" check.check
@@ -94,7 +91,7 @@ assert sab.download_free == "500G" && sab.complete_free == "500G";
 assert sab.fulldisk_autoresume == 0;
 assert
   !(builtins.elem "readarr"
-    (builtins.fromJSON withoutReadarr.environment.etc."nixflix/operations.json".text).services
+    (builtins.fromJSON cfg.environment.etc."nixflix/operations.json".text).services
   );
 assert cfg.fateflix.storage.capacity.nas.warning == 1099511627776;
 assert cfg.fateflix.storage.capacity.nas.critical == 536870912000;
@@ -130,6 +127,7 @@ assert builtins.all
   )
   [
     "mylar3"
+    "shelfarr"
     "stash"
   ];
 assert builtins.elem "${staging.config.fateflix.storage.root}:/data:ro"
