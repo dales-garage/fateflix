@@ -56,11 +56,6 @@ in
       "/var/lib/audiobookshelf/config:/config"
     ];
   };
-  services.readarr = {
-    enable = true;
-    group = "media";
-    dataDir = "/var/lib/readarr";
-  };
   services.whisparr = {
     enable = true;
     group = "media";

@@ -140,6 +140,17 @@
     {
       "customType": "regex",
       "managerFilePatterns": [
+        "/^hosts/nixflix/containers\\.json$/"
+      ],
+      "matchStrings": [
+        "\"shelfarr\"\\s*:\\s*\"(?<depName>[^\"@:]+):(?<currentValue>[^\"@]+)@(?<currentDigest>sha256:[a-f0-9]{64})\""
+      ],
+      "datasourceTemplate": "docker",
+      "versioningTemplate": "loose"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
         "/^\\.github/package-versions\\.json$/"
       ],
       "matchStrings": [

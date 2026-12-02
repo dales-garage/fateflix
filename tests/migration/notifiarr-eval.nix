@@ -8,9 +8,6 @@ let
   client = cfg.nixflix.notifiarr;
   unit = cfg.systemd.services.notifiarr;
   checkFor = name: pkgs.lib.findFirst (check: check.name == name) null client.settings.service;
-  withoutReadarr =
-    (host.extendModules { modules = [ { services.readarr.enable = pkgs.lib.mkForce false; } ]; })
-    .config;
 in
 assert client.enable;
 assert cfg.fateflix.freecore.address == "10.69.0.10";
@@ -40,8 +37,8 @@ assert (checkFor "seerr").expect == "200";
 assert (checkFor "audiobookshelf").type == "http";
 assert (checkFor "audiobookshelf").check == "http://127.0.0.1:13378/ping";
 assert (checkFor "audiobookshelf").expect == "200";
-assert builtins.length client.settings.readarr == 1;
-assert withoutReadarr.nixflix.notifiarr.settings.readarr == [ ];
+assert (client.settings.readarr or [ ]) == [ ];
+assert (checkFor "shelfarr").check == "http://127.0.0.1:5056/up";
 assert client.settings.plex.token._secret == "/var/lib/plex/Plex Media Server/Preferences.xml";
 assert pkgs.lib.hasSuffix " --local-only"
   cfg.systemd.services.notifiarr-connections.serviceConfig.ExecStart;

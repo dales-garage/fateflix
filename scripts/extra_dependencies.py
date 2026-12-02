@@ -90,7 +90,11 @@ def audit(root):
     containers = json.loads((root / "hosts/nixflix/containers.json").read_text())
     for name, pin in containers.items():
         owner = policy["containers"].get(name, "unclassified")
-        if owner == "renovate" and pin.split("@")[0] not in discovered:
+        image = pin.split("@", 1)[0]
+        # A tag follows the final path segment; a registry port precedes it.
+        if ":" in image.rsplit("/", 1)[-1]:
+            image = image.rsplit(":", 1)[0]
+        if owner == "renovate" and image not in discovered:
             owner = "unclassified"
         entry = {
             "path": "hosts/nixflix/containers.json",

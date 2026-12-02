@@ -164,12 +164,12 @@ def notifiarr():
         "radarr",
         "lidarr",
         "prowlarr",
-        "readarr",
         "sabnzbd",
         "plex",
         "tautulli",
     ):
         assert cfg.get(name), name
+    assert not cfg.get("readarr")
     completed_oneshot("notifiarr-connections")
 
 

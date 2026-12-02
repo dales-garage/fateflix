@@ -17,7 +17,6 @@ let
     "bazarr-4k"
     "tautulli"
     "audiobookshelf"
-    "readarr"
     "whisparr"
   ];
 in
@@ -59,6 +58,7 @@ assert builtins.all
     "radarr-4k"
     "lidarr"
   ];
+assert !cfg.services.readarr.enable;
 assert !cfg.services.flaresolverr.enable;
 assert !cfg.services.qbittorrent.enable;
 assert cfg.nixflix.usenetClients.sabnzbd.enable;
@@ -132,8 +132,14 @@ assert builtins.all
   [
     "apprise"
     "mylar3"
+    "shelfarr"
     "stash"
   ];
+assert
+  cfg.virtualisation.quadlet.containers.podman-shelfarr.containerConfig.PublishPort
+  == [ "127.0.0.1:5056:8080" ];
+assert builtins.elem "--network=slirp4netns:allow_host_loopback=true"
+  cfg.virtualisation.quadlet.containers.podman-shelfarr.containerConfig.PodmanArgs;
 assert builtins.elem "--network=host"
   cfg.virtualisation.quadlet.containers.podman-mylar3.containerConfig.PodmanArgs;
 assert
@@ -159,6 +165,7 @@ assert
   builtins.attrNames cfg.fateflix.containers == [
     "apprise"
     "mylar3"
+    "shelfarr"
     "stash"
   ];
 pkgs.runCommand "production-eval" { } "touch $out"

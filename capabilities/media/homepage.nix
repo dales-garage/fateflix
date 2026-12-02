@@ -129,7 +129,7 @@ in
         {
           "Books & Music" = [
             (card "lidarr" "Lidarr" "Music library")
-            (card "readarr" "Readarr" "Book library")
+            (card "shelfarr" "Shelfarr" "Request ebooks and audiobooks")
             (card "mylar3" "Mylar3" "Comics")
           ];
         }

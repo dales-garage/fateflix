@@ -12,6 +12,7 @@
   ],
   "containers": {
     "mylar3": "renovate",
+    "shelfarr": "renovate",
     "stash": "renovate",
     "readarr": "retired-container",
     "whisparr": "retired-container",

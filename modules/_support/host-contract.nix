@@ -74,7 +74,6 @@ in
     "plex"
     "bazarr"
     "tautulli"
-    "readarr"
     "whisparr"
     "audiobookshelf"
     "sabnzbd"
