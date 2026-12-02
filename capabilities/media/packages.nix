@@ -34,6 +34,7 @@ in
     };
     boot.kernelPackages = media.linuxPackages_6_18;
     services = {
+      autobrr.package = media.autobrr;
       sabnzbd.package = media.sabnzbd;
       # Bazarr 1.6.2 explicitly supports Python through 3.13, while this package
       # set defaults to 3.14. Track current patches of the supported interpreter.

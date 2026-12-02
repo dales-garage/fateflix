@@ -71,7 +71,6 @@ in
             torrentClients
             ++ [
               "flaresolverr"
-              "autobrr"
               "cross-seed"
             ]
           )
@@ -82,6 +81,9 @@ in
     (lib.mkIf (!cfg.usenet) {
       nixflix.usenetClients.sabnzbd.enable = lib.mkForce false;
       nixflix.downloadarr.sabnzbd.enable = lib.mkForce false;
+    })
+    (lib.mkIf (!cfg.torrents && !cfg.usenet) {
+      services.autobrr.enable = lib.mkForce false;
     })
   ];
 }
