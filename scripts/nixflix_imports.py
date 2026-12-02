@@ -298,7 +298,7 @@ class Imports(media.Queue):
                 "skipMultipleMatches": True,
                 "skipSingleNamePerformers": True,
                 "setOrganized": False,
-                "setCoverImage": False,
+                "setCoverImage": True,
                 "fieldOptions": [
                     {
                         "field": k,
