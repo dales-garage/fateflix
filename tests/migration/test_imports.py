@@ -393,6 +393,10 @@ class StashFixture(imports.Imports):
                 }
             }
         if "metadataIdentify(" in query:
+            if v["input"]["options"].get("setCoverImage") is not True:
+                raise AssertionError(
+                    "Whisparr identification must apply the StashDB cover"
+                )
             self.identified.extend(v["input"]["sceneIDs"])
             return {"metadataIdentify": "identify-job"}
         raise AssertionError(query)
