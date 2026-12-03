@@ -2,6 +2,7 @@
 """Read-only live checks and secret-free deployment status for Comin/Notifiarr."""
 
 import argparse
+import bz2
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
@@ -158,7 +159,10 @@ def completed_oneshot(name, wait_seconds=245):
 def notifiarr():
     active("notifiarr")
     http("http://127.0.0.1:5454/", probe=True)
-    cfg = tomllib.loads(Path("/run/notifiarr/notifiarr.conf").read_text())
+    data = Path("/run/notifiarr/notifiarr.conf").read_bytes()
+    if data.startswith(b"BZh"):
+        data = bz2.decompress(data)
+    cfg = tomllib.loads(data.decode())
     for name in (
         "sonarr",
         "radarr",
@@ -312,15 +316,24 @@ def check_until_ready(wait_seconds):
         time.sleep(min(10, max(0, deadline - time.monotonic())))
 
 
-def healthy(report, build, deploy, now, boot_id, system):
-    return (
-        report.get("healthy", False)
-        and 0 <= now - report["checked"] < 900
+PLATFORM_CHECKS = ("nas", "credentials", "networking", "comin")
+
+
+def healthy(report, build, deploy, now, boot_id, system, *, platform=False):
+    if not (
+        0 <= now - report["checked"] < 900
         and report.get("boot_id") == boot_id
         and report.get("system") == system
         and build.get("status") != "failed"
         and deploy.get("status") != "failed"
-    )
+    ):
+        return False
+    if platform:
+        checks = report.get("checks", {})
+        return all(
+            checks.get(name, {}).get("healthy") is True for name in PLATFORM_CHECKS
+        )
+    return report.get("healthy", False)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -347,7 +360,7 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(b"clear\n" if ok else b"warning-or-unknown\n")
             return
-        if self.path != "/health":
+        if self.path not in ("/health", "/health/platform"):
             self.send_error(404)
             return
         try:
@@ -366,8 +379,9 @@ class Handler(BaseHTTPRequestHandler):
                 time.time(),
                 Path("/proc/sys/kernel/random/boot_id").read_text().strip(),
                 os.path.realpath("/run/current-system"),
+                platform=self.path == "/health/platform",
             )
-        except (OSError, ValueError, KeyError):
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
             ok = False
         self.send_response(200 if ok else 503)
         self.end_headers()
