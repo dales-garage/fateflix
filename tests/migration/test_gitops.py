@@ -1,3 +1,4 @@
+import bz2
 import gzip
 from contextlib import ExitStack
 import importlib.util
@@ -255,6 +256,19 @@ class HealthTests(unittest.TestCase):
                 report, {}, {"status": "failed"}, 1001, "boot", "/nix/store/current"
             )
         )
+
+    def test_notifiarr_readiness_accepts_plain_and_ui_compressed_config(self):
+        data = b"sonarr=true\nradarr=true\nlidarr=true\nprowlarr=true\nsabnzbd=true\nplex=true\ntautulli=true\n"
+        for encoded in (data, bz2.compress(data)):
+            with (
+                self.subTest(compressed=encoded != data),
+                patch.object(health, "active"),
+                patch.object(health, "http"),
+                patch.object(health.Path, "read_bytes", return_value=encoded),
+                patch.object(health, "completed_oneshot") as completed,
+            ):
+                health.notifiarr()
+                completed.assert_called_once_with("notifiarr-connections")
 
     def test_platform_requires_shared_checks_and_successful_deployment(self):
         report = {
