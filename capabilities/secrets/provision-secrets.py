@@ -28,7 +28,12 @@ KEYS = {
 }
 MYLAR_KEY = "MYLAR_COMICVINE_API_KEY"
 TMDB_KEY = "KOMETA_TMDB_API_KEY"
-PRODUCTION_OPTIONAL = {MYLAR_KEY: "mylar-comicvine", TMDB_KEY: "kometa-tmdb"}
+RYOT_TMDB_TOKEN = "RYOT_TMDB_ACCESS_TOKEN"
+PRODUCTION_OPTIONAL = {
+    MYLAR_KEY: "mylar-comicvine",
+    TMDB_KEY: "kometa-tmdb",
+    RYOT_TMDB_TOKEN: "ryot-tmdb",
+}
 
 
 def credential_files(values):
@@ -55,6 +60,10 @@ def validate(values):
         r"[a-fA-F0-9]{32}", values[TMDB_KEY].strip()
     ):
         raise ValueError("Invalid TMDb v3 API key")
+    if RYOT_TMDB_TOKEN in values and not re.fullmatch(
+        r"[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+){2}", values[RYOT_TMDB_TOKEN].strip()
+    ):
+        raise ValueError("Invalid Ryot TMDb read access token")
     lines = dict(
         line.split("=", 1)
         for line in values["SMB_CREDENTIALS"].splitlines()

@@ -46,6 +46,20 @@ class MediaAppCredentials(unittest.TestCase):
             APP.prepare_stack("ryot", state, state)
             self.assertIn("USERS_ALLOW_REGISTRATION=true", env.read_text())
 
+    def test_ryot_tmdb_token_goes_only_to_private_app_environment(self):
+        with tempfile.TemporaryDirectory() as directory:
+            state = Path(directory)
+            token = state / "ryot-tmdb"
+            app_env = state / "ryot.env"
+            variable = "MOVIES_AND_SHOWS_TMDB_ACCESS_TOKEN"
+            APP.prepare_stack("ryot", state, state, token)
+            self.assertNotIn(variable, app_env.read_text())
+            token.write_text("header.payload.signature\n")
+            APP.prepare_stack("ryot", state, state, token)
+            self.assertIn(f"{variable}=header.payload.signature\n", app_env.read_text())
+            self.assertEqual(stat.S_IMODE(app_env.stat().st_mode), 0o600)
+            self.assertNotIn(variable, (state / "ryot-db.env").read_text())
+
     def test_kometa_limits_changes_to_configured_libraries(self):
         with tempfile.TemporaryDirectory() as directory:
             state = Path(directory)
