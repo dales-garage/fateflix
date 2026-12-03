@@ -90,11 +90,14 @@ assert builtins.elem "/var/lib/nixflix-komga-pilot/series:/library/comics"
 assert !staging.config.services.kavita.enable && !staging.config.services.komga.enable;
 assert !(staging.config.virtualisation.quadlet.containers ? podman-kometa);
 assert !(staging.config.virtualisation.quadlet.containers ? podman-tracearr);
+assert !(staging.config.virtualisation.quadlet.containers ? podman-tracearr-alerts);
 assert !(staging.config.virtualisation.quadlet.containers ? podman-ryot);
 assert quadlets.podman-tracearr.containerConfig.PublishPort == [ "127.0.0.1:3100:3000" ];
 assert quadlets.podman-ryot.containerConfig.PublishPort == [ "127.0.0.1:8001:8000" ];
 assert !(quadlets.podman-tracearr-db.containerConfig ? PublishPort);
 assert !(quadlets.podman-tracearr-redis.containerConfig ? PublishPort);
+assert !(quadlets.podman-tracearr-alerts.containerConfig ? PublishPort);
+assert quadlets.podman-tracearr-alerts.containerConfig.Network == [ "nixflix-tracearr.network" ];
 assert !(quadlets.podman-ryot-db.containerConfig ? PublishPort);
 assert builtins.all
   (name: builtins.match "[^:]+@sha256:[a-f0-9]{64}" quadlets.${name}.containerConfig.Image != null)
@@ -103,9 +106,16 @@ assert builtins.all
     "podman-ryot"
     "podman-ryot-db"
     "podman-tracearr"
+    "podman-tracearr-alerts"
     "podman-tracearr-db"
     "podman-tracearr-redis"
   ];
 assert quadlets.podman-kometa.serviceConfig.Type == "oneshot";
 assert cfg.systemd.timers.podman-kometa.timerConfig.OnCalendar == "*-*-* 04:30:00 America/Chicago";
-pkgs.runCommand "notifiarr-eval" { } "touch $out"
+pkgs.runCommand "notifiarr-eval" { nativeBuildInputs = [ pkgs.nodejs_24 ]; } ''
+  mkdir -p scripts tests/migration
+  cp ${../../scripts/tracearr-alert-relay.mjs} scripts/tracearr-alert-relay.mjs
+  cp ${./tracearr-alert-relay.test.mjs} tests/migration/tracearr-alert-relay.test.mjs
+  node --test tests/migration/tracearr-alert-relay.test.mjs
+  touch "$out"
+''
