@@ -96,6 +96,16 @@ assert quadlets.podman-ryot.containerConfig.PublishPort == [ "127.0.0.1:8001:800
 assert !(quadlets.podman-tracearr-db.containerConfig ? PublishPort);
 assert !(quadlets.podman-tracearr-redis.containerConfig ? PublishPort);
 assert !(quadlets.podman-ryot-db.containerConfig ? PublishPort);
+assert builtins.all
+  (name: builtins.match "[^:]+@sha256:[a-f0-9]{64}" quadlets.${name}.containerConfig.Image != null)
+  [
+    "podman-kometa"
+    "podman-ryot"
+    "podman-ryot-db"
+    "podman-tracearr"
+    "podman-tracearr-db"
+    "podman-tracearr-redis"
+  ];
 assert quadlets.podman-kometa.serviceConfig.Type == "oneshot";
 assert cfg.systemd.timers.podman-kometa.timerConfig.OnCalendar == "*-*-* 04:30:00 America/Chicago";
 pkgs.runCommand "notifiarr-eval" { } "touch $out"
