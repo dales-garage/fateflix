@@ -23,6 +23,7 @@ let
   kometaState = "/var/lib/kometa";
   tmdbKey = "${config.fateflix.secrets.credentialDirectory}/kometa-tmdb";
   ryotTmdbToken = "${config.fateflix.secrets.credentialDirectory}/ryot-tmdb";
+  tracearrAlertsConfig = "${secretState}/tracearr-alerts.json";
   ready = name: "nixflix-${name}-credentials.service";
   credentialsUnit = name: {
     description = "Prepare private ${name} credentials";
@@ -184,6 +185,34 @@ in
       ] (_: { });
       systemd.services.nixflix-tracearr-credentials = credentialsUnit "tracearr";
       virtualisation.quadlet.containers = {
+        podman-tracearr-alerts = lib.mkIf config.nixflix.notifiarr.enable (
+          lib.recursiveUpdate (container "tracearr" "tracearr") {
+            autoStart = true;
+            unitConfig.ConditionPathExists = [
+              tracearrAlertsConfig
+              config.nixflix.notifiarr.apiKeyFile
+            ];
+            serviceConfig = {
+              LoadCredential = "notifiarr-api-key:${config.nixflix.notifiarr.apiKeyFile}";
+              Restart = "on-failure";
+            };
+            containerConfig = {
+              ContainerName = "tracearr-alerts";
+              Entrypoint = "/usr/local/bin/node";
+              Exec = "/tracearr-alert-relay.mjs";
+              User = "0";
+              DropCapability = [ "ALL" ];
+              ReadOnly = true;
+              NoNewPrivileges = true;
+              HealthCmd = "none";
+              Volume = [
+                "${../../scripts/tracearr-alert-relay.mjs}:/tracearr-alert-relay.mjs:ro"
+                "${tracearrAlertsConfig}:/run/tracearr-alerts/config.json:ro"
+                "%d/notifiarr-api-key:/run/tracearr-alerts/notifiarr-api-key:ro"
+              ];
+            };
+          }
+        );
         podman-tracearr-db = lib.recursiveUpdate (database "tracearr" "/home/postgres/pgdata/data") {
           containerConfig = {
             Exec = "postgres -c timescaledb.license=timescale -c timescaledb.max_tuples_decompressed_per_dml_transaction=100000 -c max_locks_per_transaction=4096 -c timescaledb.telemetry_level=off -c max_connections=150";

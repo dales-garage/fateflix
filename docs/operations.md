@@ -513,11 +513,20 @@ remote stream starts and the identity has at least three concurrent streams.
 Tracearr counts active streams for the identity across local and remote
 sessions. Use **Send Notification** with a 60-minute cooldown as the sole action.
 
-Use the Notifiarr integration's private URL as a **Webhook (JSON)** destination.
-Leave **Receive violations** off on the destination so the policy's cooldown
-controls delivery. The webhook includes the viewer's account name and violation
-details. Verify the payload before enabling it. In Notifiarr, enable only
-**Violations** and omit **User** from the Discord notification.
+Use `http://tracearr-alerts:9099/alerts` as a **Webhook (JSON)** destination for
+the remote concurrent-streams policy and the remote 4K downgrade alert. Leave
+**Receive violations** off so the two actions control their own cooldowns. The
+downgrade rule triggers on stream start and transcode changes when remote
+4K source video is transcoded to a lower resolution. It sends a notification
+with a 60-minute cooldown and records an alert in Tracearr.
+
+The relay reads root-owned `/var/lib/nixflix-media-app-secrets/tracearr-alerts.json`.
+Set `channel` to the Discord channel ID as a string and `rules.concurrent` and
+`rules.downgrade` to the two Tracearr automation IDs. The container listens on
+the Tracearr bridge and reads the existing Notifiarr credential through
+systemd. It sends only the rule label, severity and UTC time through Notifiarr
+Passthrough. Use the relay destination's Test button to check local connectivity,
+and confirm labelled delivery tests in Discord before removing duplicate routes.
 
 Store the TMDb API Read Access Token in Passage as
 `secretspec/nixflix/default/RYOT_TMDB_ACCESS_TOKEN`, run the Nixflix credential
