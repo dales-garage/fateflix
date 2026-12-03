@@ -2,6 +2,7 @@
 """Read-only live checks and secret-free deployment status for Comin/Notifiarr."""
 
 import argparse
+import bz2
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
@@ -158,7 +159,10 @@ def completed_oneshot(name, wait_seconds=245):
 def notifiarr():
     active("notifiarr")
     http("http://127.0.0.1:5454/", probe=True)
-    cfg = tomllib.loads(Path("/run/notifiarr/notifiarr.conf").read_text())
+    data = Path("/run/notifiarr/notifiarr.conf").read_bytes()
+    if data.startswith(b"BZh"):
+        data = bz2.decompress(data)
+    cfg = tomllib.loads(data.decode())
     for name in (
         "sonarr",
         "radarr",
