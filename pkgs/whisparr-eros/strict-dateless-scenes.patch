@@ -1,0 +1,553 @@
+diff --git a/src/NzbDrone.Core.Test/IndexerSearchTests/ReleaseSearchServiceFixture.cs b/src/NzbDrone.Core.Test/IndexerSearchTests/ReleaseSearchServiceFixture.cs
+index 470500f..067d40f 100644
+--- a/src/NzbDrone.Core.Test/IndexerSearchTests/ReleaseSearchServiceFixture.cs
++++ b/src/NzbDrone.Core.Test/IndexerSearchTests/ReleaseSearchServiceFixture.cs
+@@ -1,2 +1,3 @@
++using System;
+ using System.Collections.Generic;
+ using System.Linq;
+@@ -6,4 +7,5 @@
+ using Moq;
+ using NUnit.Framework;
++using NzbDrone.Core.Configuration;
+ using NzbDrone.Core.DecisionEngine;
+ using NzbDrone.Core.Indexers;
+@@ -11,4 +13,5 @@
+ using NzbDrone.Core.IndexerSearch.Definitions;
+ using NzbDrone.Core.Movies;
++using NzbDrone.Core.Parser.Model;
+ using NzbDrone.Core.Test.Framework;
+
+@@ -152,4 +155,47 @@ public async Task Tags_IndexerAndMovieTagsMismatch_IndexerNotIncluded()
+             criteria.Count.Should().Be(0);
+         }
++
++        [TestCase("Summer Adventure Scene 4", false, DownloadProtocol.Usenet, 2)]
++        [TestCase("Summer Adventure Scene 4", true, DownloadProtocol.Usenet, 1)]
++        [TestCase("Summer Adventure", false, DownloadProtocol.Usenet, 1)]
++        [TestCase("Summer Adventure Scene 4", false, DownloadProtocol.Torrent, 1)]
++        public async Task uses_one_title_stem_fallback_only_for_unmatched_numbered_usenet_scenes(
++            string title, bool found, DownloadProtocol protocol, int expectedRequests)
++        {
++            _movie.MovieMetadata = new MovieMetadata
++            {
++                Title = title,
++                ItemType = ItemType.Scene,
++                MetadataSource = Movies.MetadataSource.Stash,
++                ReleaseDateUtc = new DateTime(2020, 7, 31),
++                PerformerNames = new List<string> { "Jane Doe" }
++            };
++
++            Mocker.GetMock<IConfigService>().SetupGet(c => c.SearchTitleOnly).Returns(true);
++            Mocker.GetMock<IConfigService>().SetupGet(c => c.SearchStudioTitle).Returns(true);
++            _mockIndexer.SetupGet(i => i.Protocol).Returns(protocol);
++
++            var queries = new List<string[]>();
++            _mockIndexer.Setup(i => i.Fetch(It.IsAny<SceneSearchCriteria>()))
++                .Callback<SceneSearchCriteria>(criteria => queries.Add(criteria.SceneTitles.ToArray()))
++                .ReturnsAsync(new List<ReleaseInfo>());
++
++            if (found)
++            {
++                var approved = new DownloadDecision(new RemoteMovie { Movie = _movie, Release = new ReleaseInfo { Guid = "approved" } });
++                Mocker.GetMock<IMakeDownloadDecision>()
++                    .Setup(s => s.GetSearchDecision(It.IsAny<List<ReleaseInfo>>(), It.IsAny<SearchCriteriaBase>()))
++                    .Returns(new List<DownloadDecision> { approved });
++            }
++
++            await Subject.MovieSearch(_movie, true, false);
++
++            queries.Should().HaveCount(expectedRequests);
++            queries[0].Should().Equal(title);
++            if (expectedRequests == 2)
++            {
++                queries[1].Should().Equal("Summer Adventure");
++            }
++        }
+     }
+ }
+diff --git a/src/NzbDrone.Core.Test/ParserTests/DatelessSceneMatcherFixture.cs b/src/NzbDrone.Core.Test/ParserTests/DatelessSceneMatcherFixture.cs
+new file mode 100644
+index 0000000..c89c1f7
+--- /dev/null
++++ b/src/NzbDrone.Core.Test/ParserTests/DatelessSceneMatcherFixture.cs
+@@ -0,0 +1,119 @@
++using System.Collections.Generic;
++using FluentAssertions;
++using NUnit.Framework;
++using NzbDrone.Core.Movies;
++using NzbDrone.Core.Parser;
++
++namespace NzbDrone.Core.Test.ParserTests
++{
++    [TestFixture]
++    public class DatelessSceneMatcherFixture
++    {
++        [TestCase("ExampleStudio.Jane.Doe.John.Smith.Summer.Adventure.XXX.1080p.WEB-DL.x265.mp4", true)]
++        [TestCase("Example.Studio.Summer.Adventure.John.Smith.Jane.Doe", true)]
++        [TestCase("ExampleStudio.Jane.Doe.and.John.Smith.Summer.Adventure.1080p", true)]
++        [TestCase("ExampleStudio.Summer.Adventure.Jane.Doe&John.Smith.1080p", true)]
++        [TestCase("ExampleStudio.Jane.Doe.John.Smith.and.Summer.Adventure.1080p", false)]
++        [TestCase("ExampleStudio.Jane.Doe.John.Smith.Summer.Adventure.2.1080p", false)]
++        [TestCase("ExampleStudio.Jane.Doe.Summer.Adventure.1080p", true)]
++        [TestCase("ExampleStudio.Summer.Adventure.John.Smith.1080p", true)]
++        [TestCase("ExampleStudio.Summer.Adventure.1080p", false)]
++        [TestCase("ExampleStudio.Uncredited.Actor.Summer.Adventure.1080p", false)]
++        [TestCase("ExampleStudio.Jane.Doe.and.Uncredited.Actor.Summer.Adventure.1080p", false)]
++        [TestCase("ExampleStudio.Jane.Summer.Adventure.Doe.John.Smith.1080p", false)]
++        [TestCase("ExampleStudio.Jane.Doe.John.Smith.Extra.Actor.Summer.Adventure.1080p", false)]
++        [TestCase("ExampleStudioExtra.Jane.Doe.John.Smith.Summer.Adventure.1080p", false)]
++        [TestCase("ExampleStudio.24.05.20.Jane.Doe.John.Smith.Summer.Adventure.1080p", false)]
++        public void matches_only_exact_studio_title_and_known_cast(string release, bool expected)
++        {
++            var scene = Scene(1, "Example Studio", "Summer Adventure", "Jane Doe", "John Smith");
++            var matcher = new DatelessSceneMatcher(new[] { scene });
++
++            matcher.Find(release).Should().Be(expected ? scene : null);
++        }
++
++        [Test]
++        public void rejects_same_identity_on_two_scenes()
++        {
++            var a = Scene(1, "Example Studio", "Summer Adventure", "Jane Doe", "John Smith");
++            var b = Scene(2, "Example Studio", "Summer Adventure", "John Smith", "Jane Doe");
++            var matcher = new DatelessSceneMatcher(new[] { a, b });
++
++            matcher.Find("ExampleStudio.Jane.Doe.John.Smith.Summer.Adventure.1080p").Should().BeNull();
++        }
++
++        [Test]
++        public void rejects_partial_cast_shared_by_same_title_scenes()
++        {
++            var a = Scene(1, "Example Studio", "Summer Adventure", "Jane Doe", "John Smith");
++            var b = Scene(2, "Example Studio", "Summer Adventure", "Jane Doe", "Jordan Taylor");
++            var matcher = new DatelessSceneMatcher(new[] { a, b });
++
++            matcher.Find("ExampleStudio.Jane.Doe.Summer.Adventure.1080p").Should().BeNull();
++        }
++
++        [Test]
++        public void accepts_partial_cast_that_distinguishes_same_title_scenes()
++        {
++            var a = Scene(1, "Example Studio", "Summer Adventure", "Jane Doe", "John Smith");
++            var b = Scene(2, "Example Studio", "Summer Adventure", "Jane Doe", "Jordan Taylor");
++            var matcher = new DatelessSceneMatcher(new[] { a, b });
++
++            matcher.Find("ExampleStudio.Jordan.Taylor.Summer.Adventure.1080p").Should().Be(b);
++        }
++
++        [Test]
++        public void rejects_alternative_with_missing_cast()
++        {
++            var a = Scene(1, "Example Studio", "Summer Adventure", "Jane Doe", "John Smith");
++            var b = Scene(2);
++            var matcher = new DatelessSceneMatcher(new[] { a, b });
++
++            matcher.Find("ExampleStudio.Jane.Doe.John.Smith.Summer.Adventure.1080p").Should().BeNull();
++        }
++
++        [TestCase("Example.Studio.Summer.Adventure.Part.4.Jane.Doe,.Unknown.Actor.1080p", true)]
++        [TestCase("ExampleStudio.Summer.Adventure.Part.04.John.Smith.1080p", true)]
++        [TestCase("AnotherStudio.Summer.Adventure.Part.4.Jane.Doe.1080p", false)]
++        [TestCase("ExampleStudio.Winter.Adventure.Part.4.Jane.Doe.1080p", false)]
++        [TestCase("ExampleStudio.Summer.Adventure.Part.3.Jane.Doe.1080p", false)]
++        [TestCase("ExampleStudio.Summer.Adventure.4.Jane.Doe.1080p", false)]
++        [TestCase("ExampleStudio.Summer.Adventure.Part.4.Unknown.Actor.1080p", false)]
++        [TestCase("ExampleStudio.Summer.Adventure.Part.4.Jane.Adventure.1080p", false)]
++        [TestCase("ExampleStudio.Summer.Adventure.Part.4-5.Jane.Doe.1080p", false)]
++        [TestCase("ExampleStudio.Summer.Adventure.Part.4.and.Part.5.Jane.Doe.1080p", false)]
++        public void requires_exact_studio_title_number_and_credited_performer(string release, bool expected)
++        {
++            var scene = Scene(1, "Example Studio", "Summer Adventure Scene 4", "Jane Doe", "John Smith");
++            var matcher = new DatelessSceneMatcher(new[] { scene });
++
++            matcher.FindNumbered(release).Should().Be(expected ? scene : null);
++        }
++
++        [Test]
++        public void rejects_conflicting_part_and_scene_catalog_records()
++        {
++            var scene = Scene(1, "Example Studio", "Summer Adventure Scene 4", "Jane Doe");
++            var alternative = Scene(2, "Example Studio", "Summer Adventure - Part 4", "Jane Doe");
++
++            new DatelessSceneMatcher(new[] { scene, alternative })
++                .FindNumbered("ExampleStudio.Summer.Adventure.Part.4.Jane.Doe.1080p").Should().BeNull();
++        }
++
++        private static Movie Scene(int id, string studio = "Example Studio", string title = "Summer Adventure", params string[] cast)
++        {
++            return new Movie
++            {
++                Id = id,
++                MovieMetadata = new MovieMetadata
++                {
++                    ItemType = ItemType.Scene,
++                    MetadataSource = Movies.MetadataSource.Stash,
++                    StudioTitle = studio,
++                    Title = title,
++                    PerformerNames = new List<string>(cast)
++                }
++            };
++        }
++    }
++}
+diff --git a/src/NzbDrone.Core/DecisionEngine/DownloadDecisionMaker.cs b/src/NzbDrone.Core/DecisionEngine/DownloadDecisionMaker.cs
+index b0dc3ee..316d304 100644
+--- a/src/NzbDrone.Core/DecisionEngine/DownloadDecisionMaker.cs
++++ b/src/NzbDrone.Core/DecisionEngine/DownloadDecisionMaker.cs
+@@ -11,4 +11,6 @@
+ using NzbDrone.Core.Download.Aggregation;
+ using NzbDrone.Core.IndexerSearch.Definitions;
++using NzbDrone.Core.Indexers;
++using NzbDrone.Core.Movies;
+ using NzbDrone.Core.Parser;
+ using NzbDrone.Core.Parser.Model;
+@@ -30,4 +32,6 @@ public class DownloadDecisionMaker : IMakeDownloadDecision
+         private readonly IRemoteMovieAggregationService _aggregationService;
+         private readonly Logger _logger;
++        private readonly IMovieService _movieService;
++        private readonly string _datelessPilot = Environment.GetEnvironmentVariable("WHISPARR_STRICT_DATELESS_SCENE_IDS");
+
+         public DownloadDecisionMaker(IEnumerable<IDownloadDecisionEngineSpecification> specifications,
+@@ -36,4 +40,5 @@ public DownloadDecisionMaker(IEnumerable<IDownloadDecisionEngineSpecification> s
+                                      ICustomFormatCalculationService formatCalculator,
+                                      IRemoteMovieAggregationService aggregationService,
++                                     IMovieService movieService,
+                                      Logger logger)
+         {
+@@ -43,4 +48,5 @@ public DownloadDecisionMaker(IEnumerable<IDownloadDecisionEngineSpecification> s
+             _formatCalculator = formatCalculator;
+             _aggregationService = aggregationService;
++            _movieService = movieService;
+             _logger = logger;
+         }
+@@ -68,4 +74,7 @@ private IEnumerable<DownloadDecision> GetDecisions(List<ReleaseInfo> reports, bo
+
+             var reportNumber = 1;
++            var datelessMatcher = new Lazy<DatelessSceneMatcher>(() => new DatelessSceneMatcher(_movieService.GetAllMovies()));
++            var pilotIds = _datelessPilot?.Split(',', StringSplitOptions.TrimEntries).ToHashSet(StringComparer.Ordinal);
++            var requireNumberedMatch = searchCriteria is SceneSearchCriteria { RequireExactNumberedScene: true };
+
+             foreach (var report in reports)
+@@ -79,7 +88,45 @@ private IEnumerable<DownloadDecision> GetDecisions(List<ReleaseInfo> reports, bo
+                     var parsedMovieInfo = Parser.Parser.ParseMovieTitle(report.Title);
+
+-                    if (parsedMovieInfo != null && ((!parsedMovieInfo.PrimaryMovieTitle.IsNullOrWhiteSpace() && !parsedMovieInfo.IsScene) || (!parsedMovieInfo.StudioTitle.IsNullOrWhiteSpace() && parsedMovieInfo.IsScene) || (!parsedMovieInfo.Code.IsNullOrWhiteSpace() && parsedMovieInfo.IsScene)))
++                    var canMap = !requireNumberedMatch && parsedMovieInfo != null &&
++                        ((!parsedMovieInfo.PrimaryMovieTitle.IsNullOrWhiteSpace() && !parsedMovieInfo.IsScene) ||
++                         (parsedMovieInfo.IsScene && (!parsedMovieInfo.StudioTitle.IsNullOrWhiteSpace() || !parsedMovieInfo.Code.IsNullOrWhiteSpace())));
++                    var remoteMovie = canMap ? _parsingService.Map(parsedMovieInfo, report.ImdbId.ToString(), report.TmdbId, searchCriteria) : null;
++
++                    if (remoteMovie?.Movie == null && report.DownloadProtocol == DownloadProtocol.Usenet &&
++                        report.ImdbId == 0 && report.TmdbId == 0 && (requireNumberedMatch || parsedMovieInfo?.IsScene != true))
++                    {
++                        var scene = datelessMatcher.Value.FindNumbered(report.Title);
++                        if (scene == null && !requireNumberedMatch && pilotIds is { Count: > 0 })
++                        {
++                            var pilotScene = datelessMatcher.Value.Find(report.Title);
++                            if (pilotScene != null && pilotIds.Contains(pilotScene.Id.ToString()))
++                            {
++                                scene = pilotScene;
++                            }
++                        }
++
++                        if (scene != null && (searchCriteria == null || searchCriteria.Movie?.Id == scene.Id))
++                        {
++                            var identity = Parser.Parser.TrimDatelessReleaseTags(report.Title);
++                            parsedMovieInfo = new ParsedMovieInfo
++                            {
++                                MovieTitles = new List<string> { scene.Title },
++                                OriginalTitle = report.Title,
++                                ReleaseTitle = report.Title,
++                                SimpleReleaseTitle = "A.Movie" + report.Title.Substring(identity.Length),
++                                StudioTitle = scene.MovieMetadata.Value.StudioTitle,
++                                IsDatelessScene = true,
++                                Quality = QualityParser.ParseQuality(report.Title),
++                                Languages = LanguageParser.ParseLanguages(report.Title)
++                            };
++                            remoteMovie = _parsingService.Map(parsedMovieInfo, scene.Id);
++                            remoteMovie.Languages = parsedMovieInfo.Languages;
++                            remoteMovie.MovieRequested = searchCriteria?.Movie?.Id == scene.Id;
++                            remoteMovie.MovieMatchType = MovieMatchType.Title;
++                        }
++                    }
++
++                    if (remoteMovie != null)
+                     {
+-                        var remoteMovie = _parsingService.Map(parsedMovieInfo, report.ImdbId.ToString(), report.TmdbId, searchCriteria);
+                         remoteMovie.Release = report;
+
+@@ -102,5 +149,5 @@ private IEnumerable<DownloadDecision> GetDecisions(List<ReleaseInfo> reports, bo
+                     }
+
+-                    if (searchCriteria != null)
++                    if (searchCriteria != null && decision == null)
+                     {
+                         if (parsedMovieInfo == null)
+@@ -116,5 +163,5 @@ private IEnumerable<DownloadDecision> GetDecisions(List<ReleaseInfo> reports, bo
+                             ((parsedMovieInfo.StudioTitle.IsNullOrWhiteSpace() && parsedMovieInfo.IsScene) && (parsedMovieInfo.Code.IsNullOrWhiteSpace() && parsedMovieInfo.IsScene)))
+                         {
+-                            var remoteMovie = new RemoteMovie
++                            var unparsedRelease = new RemoteMovie
+                             {
+                                 Release = report,
+@@ -123,5 +170,5 @@ private IEnumerable<DownloadDecision> GetDecisions(List<ReleaseInfo> reports, bo
+                             };
+
+-                            decision = new DownloadDecision(remoteMovie, new DownloadRejection(DownloadRejectionReason.UnableToParse, "Unable to parse release"));
++                            decision = new DownloadDecision(unparsedRelease, new DownloadRejection(DownloadRejectionReason.UnableToParse, "Unable to parse release"));
+                         }
+                     }
+diff --git a/src/NzbDrone.Core/IndexerSearch/Definitions/SceneSearchCriteria.cs b/src/NzbDrone.Core/IndexerSearch/Definitions/SceneSearchCriteria.cs
+index 8d84d56..e419971 100644
+--- a/src/NzbDrone.Core/IndexerSearch/Definitions/SceneSearchCriteria.cs
++++ b/src/NzbDrone.Core/IndexerSearch/Definitions/SceneSearchCriteria.cs
+@@ -8,4 +8,5 @@ public class SceneSearchCriteria : SearchCriteriaBase
+         public DateOnly? ReleaseDate { get; set; }
+         public string Performer { get; set; }
++        internal bool RequireExactNumberedScene { get; set; }
+
+         public override string ToString()
+diff --git a/src/NzbDrone.Core/IndexerSearch/ReleaseSearchService.cs b/src/NzbDrone.Core/IndexerSearch/ReleaseSearchService.cs
+index 28a047a..cc15c1c 100644
+--- a/src/NzbDrone.Core/IndexerSearch/ReleaseSearchService.cs
++++ b/src/NzbDrone.Core/IndexerSearch/ReleaseSearchService.cs
+@@ -12,4 +12,5 @@
+ using NzbDrone.Core.Movies;
+ using NzbDrone.Core.Movies.Studios;
++using NzbDrone.Core.Parser;
+ using NzbDrone.Core.Parser.Model;
+ using NzbDrone.Core.Profiles.Qualities;
+@@ -147,4 +148,16 @@ public async Task<List<DownloadDecision>> MovieSearch(Movie movie, bool userInvo
+
+                 decisions = await Dispatch(indexer => indexer.Fetch(sceneSearchSpec), sceneSearchSpec);
++
++                if (_configService.SearchStudioTitle &&
++                    movie.MovieMetadata.Value is { ItemType: ItemType.Scene, MetadataSource: Movies.MetadataSource.Stash, PerformerNames.Count: > 0 } &&
++                    DatelessSceneMatcher.GetNumberedTitleStem(movie.Title) is { Length: > 0 } stem &&
++                    !decisions.Any(d => d.Approved && d.RemoteMovie.Movie?.Id == movie.Id))
++                {
++                    // Indexers may post Scene 4 as Part 4. Search the whole title stem once,
++                    // then require an exact numbered scene before running download rules.
++                    sceneSearchSpec.SceneTitles = new List<string> { stem };
++                    sceneSearchSpec.RequireExactNumberedScene = true;
++                    decisions.AddRange(await Dispatch(indexer => indexer.Fetch(sceneSearchSpec), sceneSearchSpec));
++                }
+             }
+
+@@ -231,4 +244,9 @@ private async Task<List<DownloadDecision>> Dispatch(Func<IIndexer, Task<IList<Re
+             indexers = indexers.Where(i => i.Definition.Tags.Empty() || i.Definition.Tags.Intersect(criteriaBase.Movie.Tags).Any()).ToList();
+
++            if (criteriaBase is SceneSearchCriteria { RequireExactNumberedScene: true })
++            {
++                indexers = indexers.Where(i => i.Protocol == DownloadProtocol.Usenet).ToList();
++            }
++
+             _logger.ProgressInfo("Searching indexers for {0}. {1} active indexers", criteriaBase, indexers.Count);
+
+diff --git a/src/NzbDrone.Core/Parser/DatelessSceneMatcher.cs b/src/NzbDrone.Core/Parser/DatelessSceneMatcher.cs
+new file mode 100644
+index 0000000..651df8c
+--- /dev/null
++++ b/src/NzbDrone.Core/Parser/DatelessSceneMatcher.cs
+@@ -0,0 +1,189 @@
++using System;
++using System.Collections.Generic;
++using System.Linq;
++using System.Text.RegularExpressions;
++using NzbDrone.Common;
++using NzbDrone.Common.Extensions;
++using NzbDrone.Core.Movies;
++
++namespace NzbDrone.Core.Parser
++{
++    public sealed class DatelessSceneMatcher
++    {
++        private static readonly Regex Words = new Regex(@"[\p{L}\p{Nd}]+", RegexOptions.Compiled, RegexDefaults.Timeout);
++        private static readonly Regex DateOrEpisode = new Regex(@"\b(?:(?:19|20)\d{2}|\d{2}[. _-]\d{2}[. _-]\d{2}|s\d{1,2}e\d{1,3})\b", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexDefaults.Timeout);
++        private static readonly Regex NumberedTitle = new Regex(@"^(?<title>.+?)[. _-]+(?:part|scene)[. _-]+0*(?<number>[1-9][0-9]{0,2})$", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexDefaults.Timeout);
++
++        private readonly ILookup<string, Movie> _byStudio;
++
++        public DatelessSceneMatcher(IEnumerable<Movie> movies)
++        {
++            _byStudio = movies.Where(m => m.MovieMetadata.Value is { ItemType: ItemType.Scene, MetadataSource: Movies.MetadataSource.Stash })
++                              .ToLookup(m => string.Concat(Tokenize(m.MovieMetadata.Value.StudioTitle)), StringComparer.Ordinal);
++        }
++
++        public Movie Find(string releaseTitle) => Find(releaseTitle, false);
++
++        public Movie FindNumbered(string releaseTitle) => Find(releaseTitle, true);
++
++        internal static string GetNumberedTitleStem(string title)
++        {
++            var match = NumberedTitle.Match(title?.Trim() ?? string.Empty);
++            return match.Success ? match.Groups["title"].Value.TrimEnd(' ', '.', '_', '-') : null;
++        }
++
++        private Movie Find(string releaseTitle, bool numberedOnly)
++        {
++            if (string.IsNullOrWhiteSpace(releaseTitle) || DateOrEpisode.IsMatch(releaseTitle))
++            {
++                return null;
++            }
++
++            var words = Tokenize(Parser.TrimDatelessReleaseTags(releaseTitle));
++            var matches = new HashSet<Movie>();
++            var studio = "";
++            for (var i = 0; i < Math.Min(words.Length - 1, 8); i++)
++            {
++                studio += words[i];
++                if ((!numberedOnly && studio.Length < 4) || !_byStudio.Contains(studio))
++                {
++                    continue;
++                }
++
++                foreach (var movie in _byStudio[studio])
++                {
++                    var title = Tokenize(movie.Title);
++                    var cast = (movie.MovieMetadata.Value.PerformerNames ?? new List<string>())
++                        .Select(Tokenize)
++                        .Where(person => person.Length > 0)
++                        .DistinctBy(person => string.Join(" ", person))
++                        .OrderByDescending(person => person.Length)
++                        .ToArray();
++
++                    var body = words.Skip(i + 1).ToList();
++                    if (numberedOnly)
++                    {
++                        var castStart = GetNumberedCastOffset(movie.Title, body);
++                        if (castStart < 0)
++                        {
++                            continue;
++                        }
++
++                        // An otherwise identical catalog entry with no cast leaves ownership ambiguous.
++                        if (cast.Length == 0)
++                        {
++                            return null;
++                        }
++
++                        var castWords = body.Skip(castStart).ToList();
++                        if (cast.Any(person => IndexOf(castWords, person) >= 0))
++                        {
++                            matches.Add(movie);
++                        }
++
++                        continue;
++                    }
++
++                    if (title.Length == 0)
++                    {
++                        continue;
++                    }
++
++                    var titleAt = IndexOf(body, title);
++                    if (titleAt < 0)
++                    {
++                        continue;
++                    }
++
++                    // A same-title record with no cast is an unresolved alternative.
++                    if (cast.Length == 0)
++                    {
++                        return null;
++                    }
++
++                    MarkMatched(body, titleAt, title.Length);
++                    var castStarts = new HashSet<int>();
++                    var castEnds = new HashSet<int>();
++                    foreach (var person in cast)
++                    {
++                        var at = IndexOf(body, person);
++                        if (at < 0)
++                        {
++                            continue;
++                        }
++
++                        castStarts.Add(at);
++                        castEnds.Add(at + person.Length - 1);
++                        MarkMatched(body, at, person.Length);
++                    }
++
++                    if (castStarts.Count > 0 && body.Select((word, offset) =>
++                            word.Length == 0 || (word == "and" && castEnds.Contains(offset - 1) && castStarts.Contains(offset + 1))).All(covered => covered))
++                    {
++                        matches.Add(movie);
++                    }
++                }
++            }
++
++            return matches.Count == 1 ? matches.Single() : null;
++        }
++
++        private static int GetNumberedCastOffset(string title, List<string> release)
++        {
++            var match = NumberedTitle.Match(title?.Trim() ?? string.Empty);
++            if (!match.Success)
++            {
++                return -1;
++            }
++
++            var stem = Tokenize(match.Groups["title"].Value);
++            var marker = stem.Length;
++            var castStart = marker + 2;
++            if (marker == 0 || release.Count <= castStart || !release.Take(marker).SequenceEqual(stem) ||
++                release[marker] is not ("part" or "scene") ||
++                release[marker + 1].TrimStart('0') != match.Groups["number"].Value ||
++                release[castStart].All(char.IsAsciiDigit))
++            {
++                return -1;
++            }
++
++            // Keep ranges and multi-scene releases out of the single-scene fallback.
++            for (var i = castStart; i + 1 < release.Count; i++)
++            {
++                if (release[i] is ("part" or "scene") && release[i + 1].All(char.IsAsciiDigit))
++                {
++                    return -1;
++                }
++            }
++
++            return castStart;
++        }
++
++        private static void MarkMatched(List<string> body, int start, int count)
++        {
++            for (var i = start; i < start + count; i++)
++            {
++                body[i] = string.Empty;
++            }
++        }
++
++        private static int IndexOf(List<string> body, string[] words)
++        {
++            for (var offset = 0; offset <= body.Count - words.Length; offset++)
++            {
++                if (body.Skip(offset).Take(words.Length).SequenceEqual(words))
++                {
++                    return offset;
++                }
++            }
++
++            return -1;
++        }
++
++        private static string[] Tokenize(string value)
++        {
++            var normalized = (value ?? "").RemoveDiacritics().ToLowerInvariant().Replace("&", " and ").Replace("'", "").Replace("’", "");
++            return Words.Matches(normalized).Select(word => word.Value).ToArray();
++        }
++    }
++}
+diff --git a/src/NzbDrone.Core/Parser/Parser.cs b/src/NzbDrone.Core/Parser/Parser.cs
+index 38397e8..cc3c369 100644
+--- a/src/NzbDrone.Core/Parser/Parser.cs
++++ b/src/NzbDrone.Core/Parser/Parser.cs
+@@ -276,4 +276,6 @@ public static class Parser
+         private static readonly Regex DatelessTagTailRegex = new Regex(DatelessTagTailPattern, RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexDefaults.Timeout);
+
++        internal static string TrimDatelessReleaseTags(string title) => DatelessTagTailRegex.Replace(title, string.Empty);
++
+         // A quality tag anywhere in a name, also right after an opening bracket ("Title (1080p) [GRP]")
+         private static readonly Regex LeftoverReleaseTagRegex = new Regex(@"[-_. (\[]" + ReleaseTagPattern + @"(?![a-z0-9])", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexDefaults.Timeout);
