@@ -1,6 +1,7 @@
 import gzip
 from contextlib import ExitStack
 import importlib.util
+import io
 from pathlib import Path
 import struct
 import tempfile
@@ -254,6 +255,67 @@ class HealthTests(unittest.TestCase):
                 report, {}, {"status": "failed"}, 1001, "boot", "/nix/store/current"
             )
         )
+
+    def test_platform_requires_shared_checks_and_successful_deployment(self):
+        report = {
+            "checked": 1000,
+            "boot_id": "boot",
+            "system": "/current",
+            "checks": {name: {"healthy": True} for name in health.PLATFORM_CHECKS},
+        }
+        self.assertTrue(
+            health.healthy(report, {}, {}, 1001, "boot", "/current", platform=True)
+        )
+        for build, deploy in (({"status": "failed"}, {}), ({}, {"status": "failed"})):
+            with self.subTest(build=build, deploy=deploy):
+                self.assertFalse(
+                    health.healthy(
+                        report, build, deploy, 1001, "boot", "/current", platform=True
+                    )
+                )
+        del report["checks"]["credentials"]
+        self.assertFalse(
+            health.healthy(report, {}, {}, 1001, "boot", "/current", platform=True)
+        )
+
+    def test_platform_endpoint_reports_shared_failures_and_ignores_secondary_apps(self):
+        report = {
+            "healthy": False,
+            "checked": 100,
+            "boot_id": "boot",
+            "system": "/current",
+            "checks": {name: {"healthy": True} for name in health.PLATFORM_CHECKS}
+            | {"homepage": {"healthy": False}},
+        }
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.object(health, "STATE", Path(directory)),
+            patch.object(health, "read_json", return_value=report) as read,
+            patch.object(health.time, "time", return_value=105),
+            patch.object(health.Path, "read_text", return_value="boot"),
+            patch.object(health.os.path, "realpath", return_value="/current"),
+        ):
+
+            def status(path):
+                handler = object.__new__(health.Handler)
+                handler.path = path
+                handler.wfile = io.BytesIO()
+                with (
+                    patch.object(handler, "send_response") as response,
+                    patch.object(handler, "end_headers"),
+                ):
+                    handler.do_GET()
+                return response.call_args.args[0]
+
+            self.assertEqual(status("/health"), 503)
+            self.assertEqual(status("/health/platform"), 200)
+            report["checks"]["nas"]["healthy"] = False
+            self.assertEqual(status("/health/platform"), 503)
+            report["checks"]["nas"]["healthy"] = True
+            report["checked"] = -1000
+            self.assertEqual(status("/health/platform"), 503)
+            read.side_effect = FileNotFoundError()
+            self.assertEqual(status("/health/platform"), 503)
 
     def test_exceptions_never_publish_secrets(self):
         def failure():

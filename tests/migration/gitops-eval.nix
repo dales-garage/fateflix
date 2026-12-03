@@ -78,6 +78,9 @@ assert !cfg.services.comin.exporter.openFirewall;
 assert cfg.services.comin.retention.deployment_boot_entry_capacity == 3;
 assert !(builtins.elem 9199 cfg.networking.firewall.allowedTCPPorts);
 assert builtins.any (
-  s: s.name == "nixflix-gitops" && s.expect == "200"
+  s:
+  s.name == "nixflix-gitops"
+  && s.expect == "200"
+  && s.check == "http://127.0.0.1:9199/health/platform"
 ) cfg.nixflix.notifiarr.settings.service;
 pkgs.runCommand "gitops-eval" { } "touch $out"

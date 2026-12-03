@@ -143,7 +143,7 @@ in
       {
         name = "nixflix-gitops";
         type = "http";
-        check = "http://127.0.0.1:9199/health";
+        check = "http://127.0.0.1:9199/health/platform";
         expect = "200";
         interval = "5m";
         timeout = "10s";
