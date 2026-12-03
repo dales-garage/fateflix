@@ -10,7 +10,19 @@ let
         (
           hostname:
           lib.nameValuePair "http://${hostname}" {
-            extraConfig = "reverse_proxy http://127.0.0.1:${toString port}";
+            extraConfig =
+              let
+                upstream = "reverse_proxy http://127.0.0.1:${toString port}";
+              in
+              # Ryot validates browser actions against the HTTPS origin at the router.
+              if hostname == "ryot.${local.domain}" then
+                ''
+                  ${upstream} {
+                    trusted_proxies ${local.routerAddress}/32
+                  }
+                ''
+              else
+                upstream;
           }
         )
         (
