@@ -93,6 +93,10 @@ assert builtins.all (
     toString localServices.services.${name}
   }" cfg.services.caddy.virtualHosts."http://${name}.${localServices.domain}".extraConfig
 ) (builtins.attrNames localServices.services);
+assert pkgs.lib.hasInfix "trusted_proxies ${localServices.routerAddress}/32"
+  cfg.services.caddy.virtualHosts."http://ryot.${localServices.domain}".extraConfig;
+assert
+  !(pkgs.lib.hasInfix "trusted_proxies" cfg.services.caddy.virtualHosts."http://ryot".extraConfig);
 assert !(builtins.elem "plex.vm.internal" (cfg.networking.hosts."127.0.0.1" or [ ]));
 assert builtins.all
   (
