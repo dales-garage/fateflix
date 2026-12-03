@@ -476,8 +476,9 @@ Keep event routing for the other integrations.
 
 Deploy the addon services through reviewed main and Comin. The router follows
 the LAN DNS and HTTPS provisioning in the migration guide. Run both plans
-before applying them. The router's internal HTTPS routes for the four new web
-apps go through the Nixflix HTTP proxy. Use `kavita.vm.internal`,
+before applying them. The router uses native Caddy domains with the `nixflix_lans`
+access list and Caddy's internal CA. The four new web apps go through the Nixflix
+HTTP proxy. Use `kavita.vm.internal`,
 `komga.vm.internal`, `tracearr.vm.internal`, and `ryot.vm.internal` with HTTPS.
 The web backends bind loopback and their databases have private Quadlet networks.
 
