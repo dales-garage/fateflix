@@ -28,9 +28,9 @@ let
   };
 in
 assert services.ports == local.services;
-assert manifest.services == local.services;
+assert manifest.services == builtins.removeAttrs local.services services.addons;
 assert manifest.serviceCatalog == services.health cfg;
-assert builtins.attrNames manifest.serviceCatalog == builtins.attrNames local.services;
+assert builtins.attrNames manifest.serviceCatalog == builtins.attrNames manifest.services;
 assert
   services.activeArr cfg == [
     "sonarr"

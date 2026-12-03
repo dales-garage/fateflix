@@ -9,7 +9,7 @@ let
   local = builtins.fromJSON (builtins.readFile ../../hosts/nixflix/local-services.json);
   services = import ../../lib/media-services.nix { inherit lib local; };
   healthManifest = local // {
-    services = services.proxyPorts config;
+    services = lib.mapAttrs (_: service: service.port) (services.deployment config);
     serviceCatalog = services.health config;
     monitoring.notifiarr = config.nixflix.notifiarr.enable;
   };

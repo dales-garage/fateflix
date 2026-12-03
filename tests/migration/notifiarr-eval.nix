@@ -7,6 +7,13 @@ let
   cfg = host.config;
   client = cfg.nixflix.notifiarr;
   unit = cfg.systemd.services.notifiarr;
+  quadlets = cfg.virtualisation.quadlet.containers;
+  addOns = [
+    "kavita"
+    "komga"
+    "tracearr"
+    "ryot"
+  ];
   checkFor = name: pkgs.lib.findFirst (check: check.name == name) null client.settings.service;
 in
 assert client.enable;
@@ -69,4 +76,36 @@ assert
   builtins.length (
     builtins.filter (check: pkgs.lib.hasPrefix "FreeCORE " check.name) client.settings.service
   ) == 2;
+assert builtins.all (name: checkFor name != null) addOns;
+assert builtins.all (name: !(builtins.elem name cfg.networking.firewall.allowedTCPPorts)) [
+  5000
+  25600
+  3100
+  8001
+];
+assert cfg.services.kavita.settings.IpAddresses == "127.0.0.1";
+assert cfg.services.komga.settings.server.address == "127.0.0.1";
+assert builtins.elem "/var/lib/nixflix-komga-pilot/series:/library/comics"
+  cfg.systemd.services.komga.serviceConfig.BindReadOnlyPaths;
+assert !staging.config.services.kavita.enable && !staging.config.services.komga.enable;
+assert !(staging.config.virtualisation.quadlet.containers ? podman-kometa);
+assert !(staging.config.virtualisation.quadlet.containers ? podman-tracearr);
+assert !(staging.config.virtualisation.quadlet.containers ? podman-ryot);
+assert quadlets.podman-tracearr.containerConfig.PublishPort == [ "127.0.0.1:3100:3000" ];
+assert quadlets.podman-ryot.containerConfig.PublishPort == [ "127.0.0.1:8001:8000" ];
+assert !(quadlets.podman-tracearr-db.containerConfig ? PublishPort);
+assert !(quadlets.podman-tracearr-redis.containerConfig ? PublishPort);
+assert !(quadlets.podman-ryot-db.containerConfig ? PublishPort);
+assert builtins.all
+  (name: builtins.match "[^:]+@sha256:[a-f0-9]{64}" quadlets.${name}.containerConfig.Image != null)
+  [
+    "podman-kometa"
+    "podman-ryot"
+    "podman-ryot-db"
+    "podman-tracearr"
+    "podman-tracearr-db"
+    "podman-tracearr-redis"
+  ];
+assert quadlets.podman-kometa.serviceConfig.Type == "oneshot";
+assert cfg.systemd.timers.podman-kometa.timerConfig.OnCalendar == "*-*-* 04:30:00 America/Chicago";
 pkgs.runCommand "notifiarr-eval" { } "touch $out"

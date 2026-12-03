@@ -145,8 +145,9 @@ Never print tokens or put them in command arguments, the repo or the Nix store.
 
 The HTTPS app validates OPNsense's model, regenerates both service and Caddyfile
 templates, validates with the service's actual certificate storage environment,
-and verifies Caddy is running. Native GUI settings contain the public routes;
-managed `nixflix-*.conf`/`.global` imports add internal CA routes and static binds.
+and verifies Caddy is running. Native GUI settings contain the public routes and
+the LAN routes for the loopback-only apps. Managed `nixflix-*.conf`/`.global`
+imports supply the remaining internal CA routes and static binds.
 The ingress app manages native DNAT records for only the three requested ports,
 preserving unrelated infrastructure forwards. Configuration backups are root-only
 under `/conf/nixflix-https-backups/` and `/conf/nixflix-dns-backups/` on the router.

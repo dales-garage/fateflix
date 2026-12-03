@@ -20,7 +20,13 @@
     "bazarr": "retired-container",
     "bazarr-4k": "retired-container",
     "audiobookshelf": "retired-container",
-    "tautulli": "retired-container"
+    "tautulli": "retired-container",
+    "kometa": "manual-compatibility",
+    "tracearr": "manual-compatibility",
+    "tracearr-db": "manual-compatibility",
+    "tracearr-redis": "manual-compatibility",
+    "ryot": "manual-compatibility",
+    "ryot-db": "manual-compatibility"
   },
   "manualInputs": {
     "trash-guides": "Media policy requires a deliberate migration, not a package upgrade.",

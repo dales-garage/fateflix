@@ -5,8 +5,15 @@ let
     "10.42.0.0/24"
   ];
   localServices = builtins.fromJSON (builtins.readFile ./local-services.json);
+  services = import ../../lib/media-services.nix {
+    inherit lib;
+    local = localServices;
+  };
   ports = lib.unique (
-    [ 80 ] ++ builtins.attrValues (builtins.removeAttrs localServices.services [ "shelfarr" ])
+    [ 80 ]
+    ++ builtins.attrValues (
+      builtins.removeAttrs localServices.services ([ "shelfarr" ] ++ services.addons)
+    )
   );
 in
 {
