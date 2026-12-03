@@ -491,14 +491,14 @@ credentials. Confirm failure routing on Notifiarr.com.
 1. Back up Plex appdata and save representative original posters before enabling
    changes. Put a JSON array with the exact name of one Plex test library in
    root-owned `/var/lib/kometa/libraries.json`.
-2. Start `sudo systemctl start podman-kometa.service`. Verify the basic
+1. Start `sudo systemctl start podman-kometa.service`. Verify the basic
    collections and resolution badges on that library. Set the temporary
    `/var/lib/kometa/restore-overlays` marker and rerun to verify original artwork
    restoration. Remove that marker before normal runs.
-3. Replace the array with the confirmed primary movie and TV library names.
+1. Replace the array with the confirmed primary movie and TV library names.
    Verify a scoped run, create `/var/lib/kometa/schedule-enabled`, then start
    `podman-kometa.timer`. It runs at 04:30 America/Chicago.
-4. To undo the rollout, stop the timer and remove its enable marker. Run the
+1. To undo the rollout, stop the timer and remove its enable marker. Run the
    overlay restore for the affected libraries and remove only the collections
    created by Kometa. The Plex appdata backup is the full recovery point.
 
