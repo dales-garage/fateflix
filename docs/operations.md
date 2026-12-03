@@ -181,9 +181,9 @@ pressure and Arr warnings do not change the core `healthy` calculation; NAS
 access itself remains a core check. `/health` still checks freshness, the boot
 and deployed generation, and build/deployment failures.
 
-Notifiarr watches `/health` and both capacity endpoints alongside its direct app
-checks. Arr advisories remain available through their loopback endpoints and in
-`health.json` for troubleshooting. During rollout verify that the account has
+Notifiarr watches `/health/platform` and both capacity endpoints alongside its
+direct app checks. Arr advisories remain available through loopback endpoints
+and in `health.json` for troubleshooting. During rollout verify that the account has
 problem **and recovery** notifications enabled and that actual messages arrive.
 Local endpoint success alone does not prove delivery. Test the notification
 path using an isolated HTTP fixture registered in the account, without filling
@@ -507,11 +507,16 @@ credentials. Confirm failure routing on Notifiarr.com.
 Claim Tracearr using the private claim code in
 `/run/nixflix-tracearr/tracearr.env` through an authenticated root session.
 Connect Plex with the existing Plex owner account. Keep Tautulli's history
-and scheduled retention reports in Tautulli. In Tracearr, configure one
-notification-only concurrent-remote-stream violation for three or more
-streams on one account, with a 60-minute notification cooldown. Verify the
-native Notifiarr destination's payload and enable just the Violations trigger.
-Keep the viewer details in the private UI where supported.
+and scheduled retention reports in Tautulli. Create one policy for when a
+remote stream starts and the identity has at least three concurrent streams.
+Tracearr counts active streams for the identity across local and remote
+sessions. Use **Send Notification** with a 60-minute cooldown as the sole action.
+
+Use the Notifiarr integration's private URL as a **Webhook (JSON)** destination.
+Leave **Receive violations** off on the destination so the policy's cooldown
+controls delivery. The webhook includes the viewer's account name and violation
+details. Verify the payload before enabling it. In Notifiarr, enable only
+**Violations** and omit **User** from the Discord notification.
 
 Ryot registration defaults to closed. For owner bootstrap, create
 `/var/lib/nixflix-media-app-secrets/ryot-registration` as root, restart
@@ -524,9 +529,10 @@ matched to a TMDb ID.
 
 Jellyfin onboarding is deferred. When a Jellyfin server is selected, add it
 in Tracearr and add the **Jellyfin Sink** in Ryot. On Jellyfin's official
-Webhook plugin, create a Generic JSON destination using Ryot's private URL,
-enable **Send all properties**, select movies and episodes plus playback start
-and stop, and filter to the owner's account. Verify with a matched title.
+Webhook plugin, create a Generic destination with `application/json` and Ryot's
+private URL. Enable **Send all properties**, select movies and episodes plus
+playback start and stop, and filter to the owner's account. Verify with a
+matched title.
 
 Back up the databases and the private generated keys separately from their
 containers. Tracearr has a built-in backup tool. Take a PostgreSQL logical
