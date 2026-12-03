@@ -28,6 +28,7 @@ for (const [kind, name, event] of cases) {
       },
     };
     const payload = formatNotification(config, packet);
+    assert.equal(payload.notification.update, false);
     assert.deepEqual(payload.discord, {
       color: 'F39C12',
       ids: { channel: 90071992547409931n },

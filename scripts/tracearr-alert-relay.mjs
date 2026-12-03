@@ -43,7 +43,7 @@ export function formatNotification(config, packet) {
     .digest('hex')
     .slice(0, 24);
   return {
-    notification: { name: 'Tracearr redacted alerts', event, update: true },
+    notification: { name: 'Tracearr redacted alerts', event, update: false },
     discord: {
       color: 'F39C12',
       ids: { channel: BigInt(config.channel) },

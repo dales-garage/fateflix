@@ -524,9 +524,10 @@ The relay reads root-owned `/var/lib/nixflix-media-app-secrets/tracearr-alerts.j
 Set `channel` to the Discord channel ID as a string and `rules.concurrent` and
 `rules.downgrade` to the two Tracearr automation IDs. The container listens on
 the Tracearr bridge and reads the existing Notifiarr credential through
-systemd. It sends only the rule label, severity and UTC time through Notifiarr
-Passthrough. Use the relay destination's Test button to check local connectivity,
-and confirm labelled delivery tests in Discord before removing duplicate routes.
+systemd. Each alert posts a new Notifiarr Passthrough message containing the rule
+label, severity and UTC time. Use the relay destination's Test button to check
+local connectivity, and confirm labelled delivery tests in Discord before
+removing duplicate routes.
 
 Store the TMDb API Read Access Token in Passage as
 `secretspec/nixflix/default/RYOT_TMDB_ACCESS_TOKEN`, run the Nixflix credential
