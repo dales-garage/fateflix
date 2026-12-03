@@ -5,6 +5,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import tempfile
 import xml.etree.ElementTree as ET
@@ -24,7 +25,7 @@ def write_private(path, contents):
             temporary.unlink(missing_ok=True)
 
 
-def prepare_stack(app, state, runtime):
+def prepare_stack(app, state, runtime, tmdb_access_token=None):
     state_file = state / f"{app}.json"
     try:
         credentials = json.loads(state_file.read_text())
@@ -53,6 +54,15 @@ def prepare_stack(app, state, runtime):
                 (state / "ryot-registration").is_file()
             ).lower(),
         )
+        if tmdb_access_token is not None:
+            try:
+                token = tmdb_access_token.read_text().strip()
+            except FileNotFoundError:
+                pass
+            else:
+                if not re.fullmatch(r"[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+){2}", token):
+                    raise ValueError("Invalid Ryot TMDb read access token")
+                app_env["MOVIES_AND_SHOWS_TMDB_ACCESS_TOKEN"] = token
     for name, values in (
         (app, app_env),
         (f"{app}-db", {"POSTGRES_PASSWORD": password}),
@@ -107,6 +117,7 @@ def main():
     parser.add_argument("--plex-preferences", type=Path)
     parser.add_argument("--plex-url")
     parser.add_argument("--tmdb-key", type=Path)
+    parser.add_argument("--tmdb-access-token", type=Path)
     parser.add_argument("--notifiarr-key", type=Path)
     args = parser.parse_args()
     try:
@@ -117,7 +128,7 @@ def main():
             if not token.exists():
                 write_private(token, secrets.token_hex(64))
         else:
-            prepare_stack(args.app, args.state, args.runtime)
+            prepare_stack(args.app, args.state, args.runtime, args.tmdb_access_token)
     except (OSError, ValueError, KeyError, TypeError, AttributeError, ET.ParseError):
         parser.exit(1, f"Could not prepare {args.app} runtime configuration.\n")
 

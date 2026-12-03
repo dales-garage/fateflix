@@ -519,6 +519,11 @@ controls delivery. The webhook includes the viewer's account name and violation
 details. Verify the payload before enabling it. In Notifiarr, enable only
 **Violations** and omit **User** from the Discord notification.
 
+Store the TMDb API Read Access Token in Passage as
+`secretspec/nixflix/default/RYOT_TMDB_ACCESS_TOKEN`, run the Nixflix credential
+provisioner, then restart `nixflix-ryot-credentials.service` and
+`podman-ryot.service`. Ryot uses this token to resolve Plex movie and show IDs.
+
 Ryot registration defaults to closed. For owner bootstrap, create
 `/var/lib/nixflix-media-app-secrets/ryot-registration` as root, restart
 `nixflix-ryot-credentials.service` and `podman-ryot.service`, and register

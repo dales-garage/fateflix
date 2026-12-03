@@ -22,6 +22,7 @@ let
   komgaSeries = "/var/lib/nixflix-komga-pilot/series";
   kometaState = "/var/lib/kometa";
   tmdbKey = "${config.fateflix.secrets.credentialDirectory}/kometa-tmdb";
+  ryotTmdbToken = "${config.fateflix.secrets.credentialDirectory}/ryot-tmdb";
   ready = name: "nixflix-${name}-credentials.service";
   credentialsUnit = name: {
     description = "Prepare private ${name} credentials";
@@ -33,7 +34,9 @@ let
       RuntimeDirectory = "nixflix-${name}";
       RuntimeDirectoryMode = "0700";
       UMask = "0077";
-      ExecStart = "${prepare} ${name} ${secretState} /run/nixflix-${name}";
+      ExecStart =
+        "${prepare} ${name} ${secretState} /run/nixflix-${name}"
+        + lib.optionalString (name == "ryot") " --tmdb-access-token ${ryotTmdbToken}";
       ProtectSystem = "strict";
       ProtectHome = true;
       PrivateTmp = true;
