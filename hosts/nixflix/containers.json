@@ -8,5 +8,11 @@
   "shelfarr": "ghcr.io/pedro-revez-silva/shelfarr:2026.11.16.1@sha256:97270513a75354d1b8cf2fa68f22cd31f021d03c3695186437e448f2a9255d9e",
   "stash": "stashapp/stash@sha256:1099ffd7cc53f165916a07644874448011308a46eadbcd4edd328786e59b5eb9",
   "audiobookshelf": "ghcr.io/advplyr/audiobookshelf@sha256:e23adb24848d99d19cd1e251aee4e1e12ed4f5effc8ccb21754b062b6a06cf66",
+  "kometa": "docker.io/kometateam/kometa:v2.5.5@sha256:864cec57d099c71a26a5a5ce2784d34d9b53874c91269c3a12df3949eab96562",
+  "tracearr": "ghcr.io/connorgallopo/tracearr:latest@sha256:37ddcc5b27d7be361148f9968d67f032d09d98fab7f6553a723c9889f6c69194",
+  "tracearr-db": "docker.io/timescale/timescaledb-ha:pg18@sha256:e30b4cd4701ce8861500d8a345a4e3b2f0cce06a674d0edcca0c46894ca24a",
+  "tracearr-redis": "docker.io/library/redis:8-alpine@sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483",
+  "ryot": "ghcr.io/ignisda/ryot:v10@sha256:2556d076a03960d2b09d339065479e6ef1e8d9e04c8aa6977370a682ca6870d3",
+  "ryot-db": "docker.io/library/postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71",
   "tautulli": "lscr.io/linuxserver/tautulli@sha256:4d764be0f66532f6820a82aa365e530414f50f462410ce0949edd3fc22ccb9d5"
 }

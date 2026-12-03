@@ -7,13 +7,16 @@ let
   widgetServices = services.activeWidgets config;
   variable = name: lib.toUpper (lib.replaceStrings [ "-" ] [ "_" ] name);
   inherit (services) origin;
+  addonCard =
+    name: label: description:
+    lib.optional (config.fateflix.mediaApps.${name}.enable or false) (card name label description);
   card = name: label: description: {
     ${label} = {
       inherit description;
       icon = "${lib.removeSuffix "-4k" name}.svg";
       href =
         (
-          if cfg.useInternalNames then
+          if cfg.useInternalNames || lib.elem name services.addons then
             "https://${name}.${local.domain}"
           else
             "http://${local.address}:${toString services.ports.${name}}"
@@ -104,7 +107,9 @@ in
             (card "seerr" "Seerr" "Request movies and series")
             (card "audiobookshelf" "Audiobookshelf" "Audiobooks and podcasts")
             (card "tautulli" "Tautulli" "Plex activity and statistics")
-          ];
+          ]
+          ++ addonCard "tracearr" "Tracearr" "Live streaming analytics"
+          ++ addonCard "ryot" "Ryot" "Personal viewing tracker";
         }
         {
           "Movies & TV" = [
@@ -131,7 +136,9 @@ in
             (card "lidarr" "Lidarr" "Music library")
             (card "shelfarr" "Shelfarr" "Request ebooks and audiobooks")
             (card "mylar3" "Mylar3" "Comics")
-          ];
+          ]
+          ++ addonCard "kavita" "Kavita" "Read ebooks and comics"
+          ++ addonCard "komga" "Komga" "Comic reader pilot";
         }
       ]
       ++ lib.optional cfg.showAdultServices {

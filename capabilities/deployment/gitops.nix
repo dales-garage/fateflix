@@ -9,7 +9,7 @@ let
   local = builtins.fromJSON (builtins.readFile ../../hosts/nixflix/local-services.json);
   services = import ../../lib/media-services.nix { inherit lib local; };
   healthManifest = local // {
-    services = services.proxyPorts config;
+    services = lib.mapAttrs (_: service: service.port) (services.deployment config);
     serviceCatalog = services.health config;
     monitoring.notifiarr = config.nixflix.notifiarr.enable;
   };
@@ -143,7 +143,7 @@ in
       {
         name = "nixflix-gitops";
         type = "http";
-        check = "http://127.0.0.1:9199/health";
+        check = "http://127.0.0.1:9199/health/platform";
         expect = "200";
         interval = "5m";
         timeout = "10s";

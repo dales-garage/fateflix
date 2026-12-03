@@ -13,7 +13,8 @@ let
     audiobookshelf = "/ping";
     seerr = "/api/v1/status";
     shelfarr = services.catalog.shelfarr.healthPath;
-  };
+  }
+  // lib.genAttrs services.addons (name: services.catalog.${name}.healthPath);
   secret = path: format: key: {
     _secret = path;
     inherit format key;
@@ -151,17 +152,20 @@ in
                       }
                   )
                 )
-                [
-                  "seerr"
-                  "bazarr"
-                  "bazarr-4k"
-                  "whisparr"
-                  "audiobookshelf"
-                  "mylar3"
-                  "shelfarr"
-                  "stash"
-                  "homepage"
-                ];
+                (
+                  [
+                    "seerr"
+                    "bazarr"
+                    "bazarr-4k"
+                    "whisparr"
+                    "audiobookshelf"
+                    "mylar3"
+                    "shelfarr"
+                    "stash"
+                    "homepage"
+                  ]
+                  ++ lib.filter (name: config.fateflix.mediaApps.${name}.enable) services.addons
+                );
           };
         };
       }

@@ -445,3 +445,105 @@ Invoke Nix over SSH to keep both evaluation and builds on that machine. Native
 Nix remote-builder mode leaves evaluation on the caller; `--max-jobs 0` disables
 local builds but does not move evaluation. Do not store GitHub write credentials
 on the builder; the existing SSH forwarding transport can be used for publishing.
+
+## Notifiarr alert routing
+
+On Notifiarr.com, put the following 13 Network checks first and route down and
+recovery notifications to Discord `#errors`. Keep client-down notifications enabled.
+
+- Plex Server, SABnzbd, Seerr, Prowlarr, Lidarr, both Sonarr instances, and both Radarr instances
+- `nixflix-gitops`, both capacity tiers, and autobrr feed freshness
+
+For Tautulli, Homepage, both FreeCORE ports, Audiobookshelf, autobrr readiness,
+both Bazarr instances, Mylar3, Shelfarr, Stash, Whisparr, Kavita, Komga, Tracearr,
+and Ryot, select **Exclude Notify** and **Exclude Status**. All remain visible
+under Monitoring in the local client. FreeCORE hardware and pool alerts still
+arrive separately through Passthrough.
+
+`nixflix-gitops` checks `http://127.0.0.1:9199/health/platform` for a current
+report, healthy shared infrastructure, and successful build and deployment
+state. Use `/health` to read existing deployment and application readiness.
+Enable Website Status for `https://seeme.dalebox.pw/api/v1/status` and route
+incident start and recovery to `#errors`. If the account cannot register the
+custom URL, restore the integration's previous state.
+
+Record the original cloud selections before changing them. Disable Log Watcher,
+Readarr, Cronitor, Uptime Kuma, and Watchtower once their existing sources and
+triggers are confirmed unused. Restore the recorded toggles to roll back.
+Keep event routing for the other integrations.
+
+## Plex tools and readers
+
+Deploy the addon services through reviewed main and Comin. The router follows
+the LAN DNS and HTTPS provisioning in the migration guide. Run both plans
+before applying them. The router's internal HTTPS routes for the four new web
+apps go through the Nixflix HTTP proxy. Use `kavita.vm.internal`,
+`komga.vm.internal`, `tracearr.vm.internal`, and `ryot.vm.internal` with HTTPS.
+The web backends bind loopback and their databases have private Quadlet networks.
+
+### Kometa
+
+Store the TMDb v3 key in Passage as
+`secretspec/nixflix/default/KOMETA_TMDB_API_KEY` and run the regular Nixflix
+credential provisioner. Kometa uses the existing local Plex and Notifiarr
+credentials. Confirm failure routing on Notifiarr.com.
+
+1. Back up Plex appdata and save representative original posters before enabling
+   changes. Put a JSON array with the exact name of one Plex test library in
+   root-owned `/var/lib/kometa/libraries.json`.
+2. Start `sudo systemctl start podman-kometa.service`. Verify the basic
+   collections and resolution badges on that library. Set the temporary
+   `/var/lib/kometa/restore-overlays` marker and rerun to verify original artwork
+   restoration. Remove that marker before normal runs.
+3. Replace the array with the confirmed primary movie and TV library names.
+   Verify a scoped run, create `/var/lib/kometa/schedule-enabled`, then start
+   `podman-kometa.timer`. It runs at 04:30 America/Chicago.
+4. To undo the rollout, stop the timer and remove its enable marker. Run the
+   overlay restore for the affected libraries and remove only the collections
+   created by Kometa. The Plex appdata backup is the full recovery point.
+
+### Tracearr and Ryot
+
+Claim Tracearr using the private claim code in
+`/run/nixflix-tracearr/tracearr.env` through an authenticated root session.
+Connect Plex with the existing Plex owner account. Keep Tautulli's history
+and scheduled retention reports in Tautulli. In Tracearr, configure one
+notification-only concurrent-remote-stream violation for three or more
+streams on one account, with a 60-minute notification cooldown. Verify the
+native Notifiarr destination's payload and enable just the Violations trigger.
+Keep the viewer details in the private UI where supported.
+
+Ryot registration defaults to closed. For owner bootstrap, create
+`/var/lib/nixflix-media-app-secrets/ryot-registration` as root, restart
+`nixflix-ryot-credentials.service` and `podman-ryot.service`, and register
+the owner through the LAN UI. Remove the marker and repeat both restarts.
+Add the Plex Sink for that exact Plex account. In Plex's owner session,
+append its private webhook path using `http://127.0.0.1:8001` as the
+origin. Keep the other Plex webhook URLs. Verify progress using a title
+matched to a TMDb ID.
+
+Jellyfin onboarding is deferred. When a Jellyfin server is selected, add it
+in Tracearr and add the **Jellyfin Sink** in Ryot. On Jellyfin's official
+Webhook plugin, create a Generic JSON destination using Ryot's private URL,
+enable **Send all properties**, select movies and episodes plus playback start
+and stop, and filter to the owner's account. Verify with a matched title.
+
+Back up the databases and the private generated keys separately from their
+containers. Tracearr has a built-in backup tool. Take a PostgreSQL logical
+backup of Ryot before changing its image or database version. To remove an
+integration, remove only its own webhook and leave its persistent state in
+place.
+
+### Kavita and the Komga pilot
+
+In Kavita, create libraries at `/library/ebooks` and `/library/comics`. The
+default comic root is `/data/media/comics`. If Mylar uses a different root,
+set `fateflix.mediaApps.comicRoot` to the verified path. Separate reader state
+and read-only bindings keep imports and reading progress independent.
+
+For the Komga pilot, link one real series directory under the comic root as
+`/var/lib/nixflix-komga-pilot/series`, then start `komga.service`. Create a
+library at `/library/comics`. Compare the same issues in both apps on desktop
+and phone. Check page load, fit, spread direction, navigation, and resume.
+Disable `fateflix.mediaApps.komga.enable` to end the pilot while preserving its
+database.

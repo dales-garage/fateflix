@@ -8,8 +8,11 @@ use OPNsense\Caddy\Caddy;
 $input = json_decode(stream_get_contents(STDIN), true, 512, JSON_THROW_ON_ERROR);
 $action = $input['action'];
 $manifest = $input['manifest'];
+$loopbackServices = $manifest['loopbackServices'] ?? [];
 if (!in_array($action, ['plan', 'prepare', 'apply'], true) || $manifest['address'] !== '10.69.0.18' ||
     $manifest['routerAddress'] !== '10.69.0.1' || $manifest['domain'] !== 'vm.internal' ||
+    array_diff($loopbackServices, array_keys($manifest['services'])) ||
+    array_intersect($loopbackServices, $manifest['publicServices']) ||
     array_intersect($manifest['publicServices'], ['stash','whisparr','sonarr','sonarr-4k','radarr','radarr-4k','sabnzbd','bazarr','bazarr-4k'])) {
     throw new RuntimeException('Unexpected HTTPS provisioning target');
 }
@@ -152,9 +155,11 @@ try {
     ];
     $internal = "# Managed by declarative-dale/nixflix\n";
     foreach ($manifest['services'] as $name=>$port) {
+        // Route private loopback backends through the VM's host-matched HTTP proxy.
+        $upstreamPort = in_array($name, $loopbackServices, true) ? 80 : $port;
         $internal .= "https://{$name}.vm.internal {\n tls internal\n" .
             " @denied not remote_ip 10.69.0.0/24 10.42.0.0/24\n respond @denied 403\n" .
-            " reverse_proxy http://10.69.0.18:{$port} {\n header_down Location ^http:// https://\n }\n}\n";
+            " reverse_proxy http://10.69.0.18:{$upstreamPort} {\n header_down Location ^http:// https://\n }\n}\n";
     }
     $files['/usr/local/etc/caddy/caddy.d/nixflix-internal.conf'] = $internal;
     foreach ($files as $path => $content) {

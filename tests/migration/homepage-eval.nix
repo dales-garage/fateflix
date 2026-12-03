@@ -86,12 +86,22 @@ assert !(cfg.services.caddy.virtualHosts ? "http://homepage.dalebox.pw");
 assert !(builtins.elem "homepage" manifest.publicServices);
 assert !(lib.hasInfix "*" dashboard.allowedHosts);
 assert linksOnly.systemd.services.homepage-dashboard.serviceConfig.LoadCredential == [ ];
-assert builtins.length localCards == 15;
+assert builtins.length localCards == 19;
 assert builtins.all (
   card:
-  builtins.all (entry: !(entry ? widget) && lib.hasPrefix "http://10.69.0.18:" entry.href) (
-    lib.attrValues card
-  )
+  builtins.all (
+    entry:
+    !(entry ? widget)
+    && (
+      lib.hasPrefix "http://10.69.0.18:" entry.href
+      || builtins.elem entry.href [
+        "https://kavita.vm.internal/"
+        "https://komga.vm.internal/"
+        "https://ryot.vm.internal/"
+        "https://tracearr.vm.internal/"
+      ]
+    )
+  ) (lib.attrValues card)
 ) localCards;
 assert standalone.systemd.services.homepage-dashboard.environment.HOSTNAME == "127.0.0.1";
 assert
