@@ -5,6 +5,8 @@ let
   homepage = config.nixflix.homepage;
   services = import ../../lib/media-services.nix { inherit lib local; };
   widgetServices = services.activeWidgets config;
+  tracearrWidget = cfg.apiWidgets && (config.fateflix.mediaApps.tracearr.enable or false);
+  tracearrWidgetKey = "/var/lib/nixflix-secrets/tracearr-homepage-api-key";
   variable = name: lib.toUpper (lib.replaceStrings [ "-" ] [ "_" ] name);
   inherit (services) origin;
   addonCard =
@@ -30,6 +32,37 @@ let
         url = origin name;
         key = "{{HOMEPAGE_FILE_${variable name}}}";
       };
+    }
+    // lib.optionalAttrs (name == "tracearr" && tracearrWidget) {
+      widget = {
+        type = "customapi";
+        # Tracearr returns aggregate counts only when summary=true.
+        url = origin name + "/api/v2/public/streams?summary=true";
+        headers.Authorization = "Bearer {{HOMEPAGE_FILE_TRACEARR}}";
+        refreshInterval = 10000;
+        mappings = [
+          {
+            field.summary = "total";
+            label = "Streams";
+            format = "number";
+          }
+          {
+            field.summary = "transcodes";
+            label = "Transcodes";
+            format = "number";
+          }
+          {
+            field.summary = "direct_plays";
+            label = "Direct plays";
+            format = "number";
+          }
+          {
+            field.summary = "total_bitrate";
+            label = "Bitrate";
+            format = "text";
+          }
+        ];
+      };
     };
   };
 in
@@ -38,7 +71,7 @@ in
     apiWidgets = lib.mkOption {
       type = lib.types.bool;
       default = true;
-      description = "Show Arr and SABnzbd metrics using the existing provisioned API keys.";
+      description = "Show metrics for Arr apps, SABnzbd, and Tracearr using local API credentials.";
     };
     useInternalNames = lib.mkOption {
       type = lib.types.bool;
@@ -72,7 +105,7 @@ in
             name: lib.nameValuePair (variable name) "${config.fateflix.secrets.credentialDirectory}/${name}"
           ) widgetServices
         )
-      );
+      ) // lib.optionalAttrs tracearrWidget { TRACEARR = tracearrWidgetKey; };
       settings = {
         title = "Nixflix";
         description = "Media, requests and library management";
