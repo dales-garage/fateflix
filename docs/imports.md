@@ -72,14 +72,21 @@ and permissions, and publishes `<original-name>.av1.mp4` without overwriting an
 existing file. A 500 GiB free-space reserve plus temporary-output headroom is
 required; output size is bounded to prevent an unlimited temporary file.
 
+The encoder uses the source video clock for variable frame timing. A timestamp
+failure or invalid AV1 output can trigger one low-delay retry. A short overrun
+on MP4 input with AAC can also trigger a bounded trim. A retry must pass strict
+decode, frame timing and audio checks before publication. If CIFS reassigns an
+inode, the worker accepts it only when device, size, modification time and the
+recorded whole-file checksum agree.
+
 The original Stash scene is preserved using the same journalled association,
 primary-file selection and pHash transfer used by the verified remux queue.
-Only after validation and primary-file verification can the old H.264 file be
-deleted. Stash's obsolete file reference is then removed. The worker performs
-a final targeted scan, refreshes a managed file's Whisparr series reference and
-checks that the AV1 path was registered, then runs Identify for the preserved
-scene. Identify uses MERGE, skips ambiguous matches and preserves existing covers;
-it does not guarantee that StashDB has a matching fingerprint.
+After the AV1 becomes primary, the worker moves the original to a hidden
+`.nixflix-remux-*.original` file beside the media. It clears the obsolete Stash
+file reference, performs a targeted scan, confirms the AV1 path in Whisparr for
+managed imports, and runs Identify for the preserved scene. The original stays
+at its library path if media validation fails. It stays in the hidden file if
+the final checks fail, and is removed only after they pass.
 
 ## Recovery and operations
 
