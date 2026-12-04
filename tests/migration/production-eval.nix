@@ -85,6 +85,8 @@ assert builtins.all
   ];
 assert builtins.elem "rw" cfg.fileSystems."/data".options;
 assert cfg.networking.firewall.allowedTCPPorts == [ 22 ];
+assert pkgs.lib.hasInfix " -j nixos-fw-accept\n# Firewall reloads"
+  cfg.networking.firewall.extraCommands;
 assert pkgs.lib.hasInfix "iptables -A nixos-fw -p tcp --dport 32400 -j nixos-fw-accept"
   cfg.networking.firewall.extraCommands;
 assert builtins.all (

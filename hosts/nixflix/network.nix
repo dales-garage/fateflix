@@ -55,10 +55,13 @@ in
         port: "iptables -A nixos-fw -s ${network} -p tcp --dport ${toString port} -j nixos-fw-accept"
       ) ports
     ) lanNetworks
-    + lib.optionalString config.fateflix.mediaApps.tracearr.enable ''
-      # Firewall reloads recreate the input chain, so restore this rule too.
-      ${tracearrSeerrFirewall} start
-    '';
+    + lib.optionalString config.fateflix.mediaApps.tracearr.enable (
+      "\n"
+      + ''
+        # Firewall reloads recreate the input chain, so restore this rule too.
+        ${tracearrSeerrFirewall} start
+      ''
+    );
 
     systemd.services.nixflix-tracearr-seerr-firewall =
       lib.mkIf config.fateflix.mediaApps.tracearr.enable
