@@ -10,6 +10,7 @@
       inputs.quadlet-nix.nixosModules.default
       ../../capabilities/media/containers.nix
       ../../capabilities/media/services.nix
+      ../../capabilities/media/upgrade-search.nix
       ../../capabilities/media/shelfarr.nix
       ../../capabilities/media/addons.nix
       ../../capabilities/media/native-media.nix

@@ -556,6 +556,25 @@ backup of Ryot before changing its image or database version. To remove an
 integration, remove only its own webhook and leave its persistent state in
 place.
 
+### Scheduled Sonarr and Radarr upgrades
+
+`nixflix-upgrade-search.timer` runs every 20 minutes on production and can
+submit one movie or episode search per run. Over any rolling 24 hours it
+allows up to 20 Sonarr HD searches, 10 Sonarr 4K, 10 Radarr HD and 10 Radarr 4K,
+with a total limit of 50. Autobrr continues evaluating incoming releases.
+Searches use the current quality profiles and include files below their
+custom-format target. Items already queued or searched within seven days are
+skipped. A failed or ambiguous submission still counts against the budget.
+
+The timer pauses during Prowlarr backoff or at 75% of a configured indexer
+query or grab budget. It also pauses when SABnzbd is unavailable, paused, has
+15 or more queued items, or reports less than 75 GiB free. Start
+`nixflix-upgrade-preview.service` to check for a candidate without submitting
+a search. Read results with `journalctl -u nixflix-upgrade-search.service`.
+Stop `nixflix-upgrade-search.timer` to pause scheduled searches until the next
+deployment or start. The rolling search history is stored in
+`/var/lib/nixflix-upgrade-search`.
+
 ### Kavita and the Komga pilot
 
 In Kavita, create libraries at `/library/ebooks` and `/library/comics`. The
