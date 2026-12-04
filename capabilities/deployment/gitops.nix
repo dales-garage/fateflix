@@ -8,10 +8,15 @@
 let
   local = builtins.fromJSON (builtins.readFile ../../hosts/nixflix/local-services.json);
   services = import ../../lib/media-services.nix { inherit lib local; };
+  tracearrAlertRelayEnabled =
+    config.nixflix.notifiarr.enable && config.fateflix.mediaApps.tracearr.enable;
   healthManifest = local // {
     services = lib.mapAttrs (_: service: service.port) (services.deployment config);
     serviceCatalog = services.health config;
-    monitoring.notifiarr = config.nixflix.notifiarr.enable;
+    monitoring = {
+      notifiarr = config.nixflix.notifiarr.enable;
+      tracearrAlertRelay = tracearrAlertRelayEnabled;
+    };
   };
   python = pkgs.python3.withPackages (p: [ p.pyyaml ]);
   # Keep CI/remux tooling out of the health closure. Python needs these four
@@ -149,7 +154,7 @@ in
         timeout = "10s";
       }
     ]
-    ++ lib.optional (config.nixflix.notifiarr.enable && config.fateflix.mediaApps.tracearr.enable) {
+    ++ lib.optional tracearrAlertRelayEnabled {
       name = "tracearr-alert-relay";
       type = "http";
       check = "http://127.0.0.1:9199/health/tracearr-alert-relay";
