@@ -412,34 +412,7 @@ class ConversionTests(unittest.TestCase):
         self.root = Path(self.tmp.name)
         self.source = self.root / "media/studio/test.mkv"
         self.source.parent.mkdir(parents=True)
-        subprocess.run(
-            [
-                "ffmpeg",
-                "-hide_banner",
-                "-v",
-                "error",
-                "-f",
-                "lavfi",
-                "-i",
-                "testsrc2=size=320x192:rate=12",
-                "-f",
-                "lavfi",
-                "-i",
-                "sine=frequency=1000",
-                "-t",
-                "0.5",
-                "-c:v",
-                "libx264",
-                "-threads",
-                "2",
-                "-c:a",
-                "aac",
-                str(self.source),
-            ],
-            check=True,
-            capture_output=True,
-        )
-        os.utime(self.source, (time.time() - 300, time.time() - 300))
+        self.create_source()
         self.inbox = self.root / "inbox"
         self.inbox.mkdir()
         cfg = {
@@ -457,6 +430,38 @@ class ConversionTests(unittest.TestCase):
         self.queue = StashFixture(cfg, self.root / "state", self.source)
         with patch.object(imports, "arr", return_value=[]):
             self.queue.backfill()
+
+    def create_source(self, seconds="0.5", video_args=()):
+        subprocess.run(
+            [
+                "ffmpeg",
+                "-y",
+                "-hide_banner",
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc2=size=320x192:rate=12",
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=frequency=1000",
+                "-t",
+                seconds,
+                *video_args,
+                "-c:v",
+                "libx264",
+                "-threads",
+                "2",
+                "-c:a",
+                "aac",
+                str(self.source),
+            ],
+            check=True,
+            capture_output=True,
+        )
+        os.utime(self.source, (time.time() - 300, time.time() - 300))
 
     def job(self):
         return json.loads((self.queue.jobs / "stash-10.json").read_text())
@@ -487,6 +492,45 @@ class ConversionTests(unittest.TestCase):
             if k != "files":
                 self.assertEqual(after[k], v, k)
         self.assertEqual(self.queue.identified, ["20"])
+
+    def test_av1_keyframes_follow_timestamps_for_variable_frame_rate(self):
+        self.create_source(
+            seconds="7",
+            video_args=(
+                "-vf",
+                "select='if(lt(t,3),1,not(mod(n+1,3)))'",
+                "-fps_mode",
+                "passthrough",
+            ),
+        )
+        self.queue.source_file.update(size=self.source.stat().st_size)
+        self.queue.save(self.job(), size=self.source.stat().st_size)
+        self.queue.run_imports()
+        self.assertEqual(self.job()["status"], "complete", self.job())
+        packets = json.loads(
+            subprocess.check_output(
+                [
+                    "ffprobe",
+                    "-v",
+                    "error",
+                    "-select_streams",
+                    "v:0",
+                    "-show_packets",
+                    "-show_entries",
+                    "packet=pts_time,flags",
+                    "-of",
+                    "json",
+                    str(self.source.with_suffix(".av1.mp4")),
+                ]
+            )
+        )["packets"]
+        keyframes = [float(p["pts_time"]) for p in packets if "K" in p["flags"]]
+        self.assertEqual(len(keyframes), 4, keyframes)
+        for earlier, later in zip(keyframes, keyframes[1:]):
+            # After three seconds the fixture is 4 fps, so a keyframe can
+            # land up to one frame after the requested two-second boundary.
+            self.assertGreaterEqual(later - earlier, 1.999)
+            self.assertLessEqual(later - earlier, 2.25)
 
     def test_corrupt_encoded_output_never_publishes_or_deletes_source(self):
         save = self.queue.save

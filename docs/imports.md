@@ -56,9 +56,12 @@ blocked in the kernel keeps its lock through inherited child descriptors; do
 not force-unmount the share or launch extra workers to bypass it.
 
 Output matches the working scene 1902's format: AV1 Main, 10-bit 4:2:0 and a
-fast-start MP4. Balanced settings are SVT-AV1 CRF 28, preset 8; original CRF/preset
-were not recoverable from scene 1902's metadata. Dimensions, frame timing and
-known colour/aspect metadata are preserved. AAC audio is copied; other audio
+fast-start MP4. Balanced settings are SVT-AV1 CRF 28 and preset 8. The original
+CRF and preset were unavailable in scene 1902's metadata. New encodes request
+independently seekable keyframes about every two seconds using source timestamps.
+The interval is configured with `fateflix.processing.conversion.keyframeIntervalSeconds`.
+Dimensions, frame timing and known colour/aspect metadata are preserved.
+AAC audio is copied; other audio
 tracks are converted to AAC without downmixing or dropping tracks. HDR,
 subtitles/attachments, multiple video streams and non-primary scene alternatives
 remain for review with their originals intact. Encoding is lossy; validation
