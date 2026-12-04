@@ -99,13 +99,15 @@ in
         "localhost:${toString homepage.listenPort}"
         "127.0.0.1:${toString homepage.listenPort}"
       ];
-      apiKeyFiles = lib.optionalAttrs cfg.apiWidgets (
-        lib.listToAttrs (
-          map (
-            name: lib.nameValuePair (variable name) "${config.fateflix.secrets.credentialDirectory}/${name}"
-          ) widgetServices
+      apiKeyFiles =
+        lib.optionalAttrs cfg.apiWidgets (
+          lib.listToAttrs (
+            map (
+              name: lib.nameValuePair (variable name) "${config.fateflix.secrets.credentialDirectory}/${name}"
+            ) widgetServices
+          )
         )
-      ) // lib.optionalAttrs tracearrWidget { TRACEARR = tracearrWidgetKey; };
+        // lib.optionalAttrs tracearrWidget { TRACEARR = tracearrWidgetKey; };
       settings = {
         title = "Nixflix";
         description = "Media, requests and library management";

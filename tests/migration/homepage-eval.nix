@@ -69,12 +69,13 @@ assert builtins.length (builtins.filter (entry: entry ? widget) entries) == 8;
 assert tracearr.widget.type == "customapi";
 assert tracearr.widget.url == "http://127.0.0.1:3100/api/v2/public/streams?summary=true";
 assert tracearr.widget.headers.Authorization == "Bearer {{HOMEPAGE_FILE_TRACEARR}}";
-assert map (mapping: mapping.field.summary) tracearr.widget.mappings == [
-  "total"
-  "transcodes"
-  "direct_plays"
-  "total_bitrate"
-];
+assert
+  map (mapping: mapping.field.summary) tracearr.widget.mappings == [
+    "total"
+    "transcodes"
+    "direct_plays"
+    "total_bitrate"
+  ];
 assert service.environment.HOMEPAGE_FILE_TRACEARR == "%d/TRACEARR";
 assert builtins.elem "TRACEARR:/var/lib/nixflix-secrets/tracearr-homepage-api-key"
   service.serviceConfig.LoadCredential;
