@@ -11,6 +11,7 @@
       ../../capabilities/media/containers.nix
       ../../capabilities/media/services.nix
       ../../capabilities/media/shelfarr.nix
+      ../../capabilities/media/addons.nix
       ../../capabilities/media/native-media.nix
       ../../capabilities/media/homepage.nix
       ../../capabilities/media/proxy.nix

@@ -36,8 +36,8 @@ class SecretOwnership(unittest.TestCase):
         self.assertEqual(staging["project"]["name"], "nixflix-staging")
         self.assertEqual(set(staging["profiles"]), {"default"})
         production_default = production["profiles"]["default"]
-        mylar = production_default.pop(installer.MYLAR_KEY)
-        self.assertFalse(mylar["required"])
+        for key in installer.PRODUCTION_OPTIONAL:
+            self.assertFalse(production_default.pop(key)["required"])
         self.assertEqual(staging["profiles"]["default"], production_default)
         for filename, profiles in [
             ("secretspec-notifiarr.toml", {"notifiarr"}),

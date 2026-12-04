@@ -55,9 +55,10 @@ Linux no-replace rename. A conflicting destination cannot be overwritten.
 It then scans only that MP4 in Stash. A new, empty scan scene is combined into
 the original scene through Stash's API, retaining the existing scene ID,
 metadata and history. The original pHash is copied to the MP4, which is selected
-as primary. Only after confirming the MP4 still matches its verified identity
-and is primary does the worker unlink the original MKV and remove its obsolete,
-non-primary Stash file record. Files whose checks fail retain their MKVs.
+as primary. After confirming the MP4's identity and primary status, the worker
+moves the MKV to a hidden `.nixflix-remux-*.original` file and removes its
+obsolete Stash file record. It removes the hidden file only after the final
+checks pass. A failed job retains the original at its library or hidden path.
 
 Packet hashing proves the compressed streams were preserved; it does not prove
 that an already-corrupt input is healthy or that every client can play it.

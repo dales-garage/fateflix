@@ -393,6 +393,10 @@ class StashFixture(imports.Imports):
                 }
             }
         if "metadataIdentify(" in query:
+            if v["input"]["options"].get("setCoverImage") is not True:
+                raise AssertionError(
+                    "Whisparr identification must apply the StashDB cover"
+                )
             self.identified.extend(v["input"]["sceneIDs"])
             return {"metadataIdentify": "identify-job"}
         raise AssertionError(query)
@@ -498,7 +502,128 @@ class ConversionTests(unittest.TestCase):
         self.assertFalse(self.source.with_suffix(".av1.mp4").exists())
         self.assertEqual(self.job()["status"], "skipped")
 
+    def test_timestamp_mux_error_retries_with_source_clock_and_validates_playback(self):
+        command = self.queue.command
+        encodes = []
+
+        def fail_first_mux(args, job, **kwargs):
+            if "libsvtav1" in args:
+                encodes.append(args)
+                if len(encodes) == 1:
+                    raise media.CommandError(
+                        "non monotonically increasing dts to muxer"
+                    )
+            return command(args, job, **kwargs)
+
+        with patch.object(self.queue, "command", side_effect=fail_first_mux):
+            self.queue.run_imports()
+        job = self.job()
+        self.assertEqual(job["status"], "complete", job)
+        self.assertEqual(len(encodes), 2)
+        for args in encodes:
+            self.assertEqual(args[args.index("-enc_time_base:v") + 1], "1/1000")
+            self.assertEqual(args[args.index("-video_track_timescale") + 1], "1000")
+            self.assertIn("-xerror", args)
+        self.assertIn("lp=2:pred-struct=1", encodes[1])
+        self.assertEqual(job["validated_frames"], 6)
+
+    def test_retimed_output_with_wrong_timeline_retains_original(self):
+        command = self.queue.command
+        timestamps = self.queue.frame_times
+
+        def timestamp_error(args, job, **kwargs):
+            if "libsvtav1" in args and not job.get("timing_repair"):
+                raise media.CommandError("Non-monotonous DTS")
+            return command(args, job, **kwargs)
+
+        def shifted(path, probe, job):
+            values = timestamps(path, probe, job)
+            if path != self.source:
+                values[-1] += imports.MAX_FRAME_SHIFT
+            return values
+
+        with (
+            patch.object(self.queue, "command", side_effect=timestamp_error),
+            patch.object(self.queue, "frame_times", side_effect=shifted),
+        ):
+            self.queue.run_imports()
+        job = self.job()
+        self.assertEqual(job["status"], "skipped", job)
+        self.assertIn("timestamps differ", job["error"])
+        self.assertTrue(self.source.exists())
+        self.assertFalse(self.source.with_suffix(".av1.mp4").exists())
+
+    def replace_verified_stage(self, alter_bytes):
+        save = self.queue.save
+
+        def new_inode(job, **changes):
+            save(job, **changes)
+            if changes.get("phase") == "verified":
+                stage = Path(job["partial"])
+                before = stage.stat()
+                substitute = stage.with_suffix(".replacement")
+                contents = stage.read_bytes()
+                substitute.write_bytes(alter_bytes(contents))
+                os.utime(substitute, ns=(before.st_atime_ns, before.st_mtime_ns))
+                substitute.replace(stage)
+
+        with patch.object(self.queue, "save", side_effect=new_inode):
+            self.queue.run_imports()
+
+    def test_verified_stage_accepts_an_inode_change_with_identical_bytes(self):
+        self.replace_verified_stage(lambda contents: contents)
+        self.assertEqual(self.job()["status"], "complete", self.job())
+        self.assertTrue(self.source.with_suffix(".av1.mp4").exists())
+
+    def test_verified_stage_rejects_same_size_and_mtime_with_different_bytes(self):
+        self.replace_verified_stage(
+            lambda contents: bytes([contents[0] ^ 1]) + contents[1:]
+        )
+        self.assertEqual(self.job()["status"], "skipped", self.job())
+        self.assertTrue(self.source.exists())
+        self.assertFalse(self.source.with_suffix(".av1.mp4").exists())
+
+    def test_worker_rename_accepts_cifs_mtime_refresh_with_identical_bytes(self):
+        rename = media.publish
+        destinations = []
+
+        def refresh(source, destination):
+            before = source.stat()
+            rename(source, destination)
+            os.utime(
+                destination, ns=(before.st_atime_ns, before.st_mtime_ns + 10_000_000)
+            )
+            destinations.append(destination.suffix)
+
+        with patch.object(media, "publish", side_effect=refresh):
+            self.queue.run_imports()
+        self.assertEqual(destinations, [".mp4", ".original"])
+        self.assertEqual(self.job()["status"], "complete", self.job())
+        self.assertFalse(self.source.exists())
+
+    def test_worker_rename_cannot_accept_changed_bytes_with_an_mtime_refresh(self):
+        rename = media.publish
+        original = self.source.read_bytes()
+
+        def corrupt(source, destination):
+            before = source.stat()
+            rename(source, destination)
+            with destination.open("r+b") as out:
+                first = out.read(1)
+                out.seek(0)
+                out.write(bytes([first[0] ^ 1]))
+            os.utime(
+                destination, ns=(before.st_atime_ns, before.st_mtime_ns + 10_000_000)
+            )
+
+        with patch.object(media, "publish", side_effect=corrupt):
+            self.queue.run_imports()
+        self.assertEqual(self.job()["status"], "skipped", self.job())
+        self.assertIn("changed during publication", self.job()["error"])
+        self.assertEqual(self.source.read_bytes(), original)
+
     def test_resuming_identification_does_not_reencode_or_repeat_deletion(self):
+        original = self.source.read_bytes()
         with patch.object(
             self.queue, "identify", side_effect=media.Halt("unavailable")
         ):
@@ -507,10 +632,13 @@ class ConversionTests(unittest.TestCase):
         self.assertEqual(job["phase"], "finalizing")
         self.assertEqual(job["status"], "waiting")
         self.assertFalse(self.source.exists())
+        retained = Path(job["partial"]).with_suffix(".original")
+        self.assertEqual(retained.read_bytes(), original)
         self.queue.save(job, next_attempt=0)
         with patch.object(self.queue, "command", side_effect=AssertionError):
             self.queue.run_imports()
         self.assertEqual(self.job()["status"], "complete")
+        self.assertFalse(retained.exists())
 
     def test_existing_target_is_preserved_and_original_not_deleted(self):
         target = self.source.with_suffix(".av1.mp4")
@@ -520,7 +648,7 @@ class ConversionTests(unittest.TestCase):
         self.assertTrue(self.source.exists())
         self.assertEqual(self.job()["status"], "skipped")
 
-    def test_h264_mp4_source_gets_a_distinct_validated_destination(self):
+    def use_mp4_source(self):
         source = self.source.with_suffix(".mp4")
         subprocess.run(
             [
@@ -544,9 +672,33 @@ class ConversionTests(unittest.TestCase):
             path="data/studio/test.mp4", size=source.stat().st_size, format="mp4"
         )
         self.queue.save(self.job(), path="data/studio/test.mp4")
+        return source
+
+    def test_h264_mp4_source_gets_a_distinct_validated_destination(self):
+        source = self.use_mp4_source()
         self.queue.run_imports()
         self.assertEqual(self.job()["status"], "complete", self.job())
         self.assertFalse(source.exists())
+        self.assertTrue(source.with_suffix(".av1.mp4").exists())
+
+    def test_short_mp4_overrun_retries_with_original_duration(self):
+        source = self.use_mp4_source()
+        probe = self.queue.probe
+
+        def overrun(path, job):
+            result = probe(path, job)
+            if path.suffix == ".part" and not job.get("timing_repair"):
+                result["format"]["duration"] = str(
+                    float(result["format"]["duration"]) + 0.5
+                )
+            return result
+
+        with patch.object(self.queue, "probe", side_effect=overrun):
+            self.queue.run_imports()
+        job = self.job()
+        self.assertEqual(job["status"], "complete", job)
+        self.assertEqual(job["trim_duration"], job["probe"]["format"]["duration"])
+        self.assertEqual(job["validated_frames"], 6)
         self.assertTrue(source.with_suffix(".av1.mp4").exists())
 
     def test_non_aac_audio_is_preserved_as_aac_with_same_channels(self):

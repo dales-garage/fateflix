@@ -27,6 +27,7 @@ let
     "audiobookshelf"
     "whisparr"
   ];
+  addons = local.loopbackServices or [ ];
   widgetNames = [
     "sonarr"
     "sonarr-4k"
@@ -102,12 +103,19 @@ let
               "mylar3"
               "stash"
               "shelfarr"
+              "tracearr"
+              "ryot"
             ]) { unit = "podman-${name}"; }
             // lib.optionalAttrs (name == "seeme") {
               aliasOf = "seerr";
               unit = "seerr";
             }
             // lib.optionalAttrs (name == "shelfarr") { healthPath = "/up"; }
+            // lib.optionalAttrs (lib.elem name [
+              "tracearr"
+              "ryot"
+            ]) { healthPath = "/health"; }
+            // lib.optionalAttrs (name == "kavita") { healthPath = "/api/Health"; }
             // lib.optionalAttrs (name == "plex") { dashboardPath = "/web/"; }
           ) local.services;
         }
@@ -119,13 +127,17 @@ let
     || (config.services.${name}.enable or false)
     || (name == "sabnzbd" && (config.nixflix.usenetClients.sabnzbd.enable or false))
     || (name == "bazarr-4k" && (config.users.users or { }) ? bazarr-4k);
-  # Preserve the existing route contract: only SABnzbd is conditionally exposed.
-  # Aliases and non-Arr services remain present exactly as in local-services.json.
   routed =
     config:
     lib.filterAttrs (
-      name: _: name != "sabnzbd" || (config.nixflix.usenetClients.sabnzbd.enable or false)
+      name: _:
+      if lib.elem name addons then
+        config.fateflix.mediaApps.${name}.enable or false
+      else
+        name != "sabnzbd" || (config.nixflix.usenetClients.sabnzbd.enable or false)
     ) catalog;
+  # Add-on readiness is visible in Notifiarr and may depend on first-run setup.
+  deployment = config: builtins.removeAttrs (routed config) addons;
 in
 assert lib.assertMsg (builtins.all
   (
@@ -140,7 +152,9 @@ assert lib.assertMsg (builtins.all
 ) "Media service aliases must refer to an existing service with the same port";
 builtins.deepSeq catalog {
   inherit
+    addons
     catalog
+    deployment
     enabled
     routed
     serviceType
@@ -166,5 +180,5 @@ builtins.deepSeq catalog {
         healthPath
         aliasOf
         ;
-    }) (routed config);
+    }) (deployment config);
 }

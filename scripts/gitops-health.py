@@ -2,6 +2,7 @@
 """Read-only live checks and secret-free deployment status for Comin/Notifiarr."""
 
 import argparse
+import bz2
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
@@ -74,6 +75,27 @@ def service(name, port, spec, *, notifiarr_enabled=True):
     http(f"http://127.0.0.1:{port}{spec['healthPath']}", probe=True)
     if spec["apiVersion"]:
         arr(name, port, spec["apiVersion"], notifiarr_enabled=notifiarr_enabled)
+
+
+def tracearr_alert_relay():
+    active("podman-tracearr-alerts")
+    subprocess.run(
+        [
+            "podman",
+            "exec",
+            "tracearr-alerts",
+            "node",
+            "--input-type=module",
+            "-e",
+            "const result = await fetch('http://127.0.0.1:9099/health', "
+            "{signal: AbortSignal.timeout(3000)}); "
+            "process.exitCode = result.status === 204 ? 0 : 1;",
+        ],
+        check=True,
+        timeout=8,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
 
 
 def nas():
@@ -158,7 +180,10 @@ def completed_oneshot(name, wait_seconds=245):
 def notifiarr():
     active("notifiarr")
     http("http://127.0.0.1:5454/", probe=True)
-    cfg = tomllib.loads(Path("/run/notifiarr/notifiarr.conf").read_text())
+    data = Path("/run/notifiarr/notifiarr.conf").read_bytes()
+    if data.startswith(b"BZh"):
+        data = bz2.decompress(data)
+    cfg = tomllib.loads(data.decode())
     for name in (
         "sonarr",
         "radarr",
@@ -234,7 +259,8 @@ def check():
     catalog = manifest["serviceCatalog"]
     if set(services) != set(catalog):
         raise ValueError("Service catalog and port manifest disagree")
-    notifiarr_enabled = manifest.get("monitoring", {}).get("notifiarr", True)
+    monitoring = manifest.get("monitoring", {})
+    notifiarr_enabled = monitoring.get("notifiarr", True)
     jobs = [
         (
             name,
@@ -257,6 +283,8 @@ def check():
             ("notifiarr", notifiarr),
             ("seerr-webhook", lambda: seerr(services["seerr"])),
         ]
+        if monitoring.get("tracearrAlertRelay", False):
+            jobs.append(("tracearr-alert-relay", tracearr_alert_relay))
     if "sabnzbd" in services:
         jobs.append(("sabnzbd-api", lambda: sabnzbd(services["sabnzbd"])))
     with ThreadPoolExecutor(max_workers=6) as executor:
@@ -312,15 +340,26 @@ def check_until_ready(wait_seconds):
         time.sleep(min(10, max(0, deadline - time.monotonic())))
 
 
-def healthy(report, build, deploy, now, boot_id, system):
-    return (
-        report.get("healthy", False)
-        and 0 <= now - report["checked"] < 900
+PLATFORM_CHECKS = ("nas", "credentials", "networking", "comin")
+
+
+def healthy(report, build, deploy, now, boot_id, system, *, platform=False, check=None):
+    if not (
+        0 <= now - report["checked"] < 900
         and report.get("boot_id") == boot_id
         and report.get("system") == system
-        and build.get("status") != "failed"
-        and deploy.get("status") != "failed"
-    )
+    ):
+        return False
+    checks = report.get("checks", {})
+    if check is not None:
+        return checks.get(check, {}).get("healthy") is True
+    if build.get("status") == "failed" or deploy.get("status") == "failed":
+        return False
+    if platform:
+        return all(
+            checks.get(name, {}).get("healthy") is True for name in PLATFORM_CHECKS
+        )
+    return report.get("healthy", False)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -347,7 +386,8 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(b"clear\n" if ok else b"warning-or-unknown\n")
             return
-        if self.path != "/health":
+        relay_health = self.path == "/health/tracearr-alert-relay"
+        if self.path not in ("/health", "/health/platform") and not relay_health:
             self.send_error(404)
             return
         try:
@@ -366,8 +406,10 @@ class Handler(BaseHTTPRequestHandler):
                 time.time(),
                 Path("/proc/sys/kernel/random/boot_id").read_text().strip(),
                 os.path.realpath("/run/current-system"),
+                platform=self.path == "/health/platform",
+                check="tracearr-alert-relay" if relay_health else None,
             )
-        except (OSError, ValueError, KeyError):
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
             ok = False
         self.send_response(200 if ok else 503)
         self.end_headers()

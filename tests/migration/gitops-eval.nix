@@ -6,6 +6,7 @@
 let
   cfg = host.config;
   remote = builtins.head cfg.services.comin.remotes;
+  manifest = builtins.fromJSON cfg.environment.etc."nixflix/gitops-services.json".text;
   gcPolicy =
     c:
     c.nix.gc.automatic
@@ -77,7 +78,12 @@ assert cfg.services.comin.exporter.listen_address == "127.0.0.1";
 assert !cfg.services.comin.exporter.openFirewall;
 assert cfg.services.comin.retention.deployment_boot_entry_capacity == 3;
 assert !(builtins.elem 9199 cfg.networking.firewall.allowedTCPPorts);
+assert manifest.monitoring.tracearrAlertRelay;
+assert !(manifest.services ? tracearr);
 assert builtins.any (
-  s: s.name == "nixflix-gitops" && s.expect == "200"
+  s:
+  s.name == "nixflix-gitops"
+  && s.expect == "200"
+  && s.check == "http://127.0.0.1:9199/health/platform"
 ) cfg.nixflix.notifiarr.settings.service;
 pkgs.runCommand "gitops-eval" { } "touch $out"

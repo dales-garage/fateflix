@@ -85,6 +85,8 @@ assert builtins.all
   ];
 assert builtins.elem "rw" cfg.fileSystems."/data".options;
 assert cfg.networking.firewall.allowedTCPPorts == [ 22 ];
+assert pkgs.lib.hasInfix " -j nixos-fw-accept\n# Firewall reloads"
+  cfg.networking.firewall.extraCommands;
 assert pkgs.lib.hasInfix "iptables -A nixos-fw -p tcp --dport 32400 -j nixos-fw-accept"
   cfg.networking.firewall.extraCommands;
 assert builtins.all (
@@ -93,6 +95,10 @@ assert builtins.all (
     toString localServices.services.${name}
   }" cfg.services.caddy.virtualHosts."http://${name}.${localServices.domain}".extraConfig
 ) (builtins.attrNames localServices.services);
+assert pkgs.lib.hasInfix "trusted_proxies ${localServices.routerAddress}/32"
+  cfg.services.caddy.virtualHosts."http://ryot.${localServices.domain}".extraConfig;
+assert
+  !(pkgs.lib.hasInfix "trusted_proxies" cfg.services.caddy.virtualHosts."http://ryot".extraConfig);
 assert !(builtins.elem "plex.vm.internal" (cfg.networking.hosts."127.0.0.1" or [ ]));
 assert builtins.all
   (

@@ -8,10 +8,17 @@ use OPNsense\Caddy\Caddy;
 $input = json_decode(stream_get_contents(STDIN), true, 512, JSON_THROW_ON_ERROR);
 $action = $input['action'];
 $manifest = $input['manifest'];
+$loopbackServices = $manifest['loopbackServices'] ?? [];
 if (!in_array($action, ['plan', 'prepare', 'apply'], true) || $manifest['address'] !== '10.69.0.18' ||
     $manifest['routerAddress'] !== '10.69.0.1' || $manifest['domain'] !== 'vm.internal' ||
+    array_diff($loopbackServices, array_keys($manifest['services'])) ||
+    array_intersect($loopbackServices, $manifest['publicServices']) ||
     array_intersect($manifest['publicServices'], ['stash','whisparr','sonarr','sonarr-4k','radarr','radarr-4k','sabnzbd','bazarr','bazarr-4k'])) {
     throw new RuntimeException('Unexpected HTTPS provisioning target');
+}
+$lanDomains = [];
+foreach ($loopbackServices as $name) {
+    $lanDomains['nixflix managed LAN name: ' . $name] = $name . '.' . $manifest['domain'];
 }
 $changes = [];
 function managed($array, $description, $values, $uniqueField = null) {
@@ -47,7 +54,9 @@ try {
         throw new RuntimeException('Use apply to update an active proxy');
     }
     foreach ($model->reverseproxy->reverse->iterateItems() as $node) {
-        if ((string)$node->description !== 'nixflix managed public wildcard') {
+        $description = (string)$node->description;
+        if ($description !== 'nixflix managed public wildcard' &&
+            ($lanDomains[$description] ?? null) !== (string)$node->FromDomain) {
             throw new RuntimeException('Existing unrelated Caddy domains require review before changing global settings');
         }
     }
@@ -78,6 +87,24 @@ try {
         'enabled'=>'1', 'FromDomain'=>'*.dalebox.pw', 'DisableTls'=>'0',
         'DnsChallenge'=>'1', 'DynDns'=>'0', 'accesslist'=>'',
     ], 'FromDomain');
+    if ($lanDomains) {
+        $redirectHeader = managed($model->reverseproxy->header, 'nixflix managed LAN HTTPS redirects', [
+            'HeaderUpDown'=>'header_down', 'HeaderType'=>'Location',
+            'HeaderValue'=>'^http://', 'HeaderReplace'=>'https://',
+        ]);
+        foreach ($loopbackServices as $name) {
+            $description = 'nixflix managed LAN name: ' . $name;
+            $domain = managed($model->reverseproxy->reverse, $description, [
+                'enabled'=>'1', 'FromDomain'=>$lanDomains[$description], 'DisableTls'=>'0',
+                'DnsChallenge'=>'0', 'DynDns'=>'0', 'accesslist'=>$access,
+            ], 'FromDomain');
+            managed($model->reverseproxy->handle, 'nixflix managed LAN upstream: ' . $name, [
+                'enabled'=>'1', 'reverse'=>$domain, 'subdomain'=>'',
+                'HandleType'=>'handle', 'HandleDirective'=>'reverse_proxy', 'header'=>$redirectHeader,
+                'ToDomain'=>$manifest['address'], 'ToPort'=>'80', 'HttpTls'=>'0',
+            ]);
+        }
+    }
     $auth = null;
     foreach ($model->reverseproxy->basicauth->iterateItems() as $node) {
         if ((string)$node->description === 'nixflix managed public dashboard login') $auth = $node;
@@ -130,7 +157,7 @@ try {
     // Refresh native relation caches after adding related objects in one batch.
     foreach (['reverse', 'subdomain', 'handle'] as $group) {
         foreach ($model->reverseproxy->{$group}->iterateItems() as $uuid => $node) {
-            foreach (['accesslist', 'reverse', 'subdomain', 'basicauth'] as $field) {
+            foreach (['accesslist', 'reverse', 'subdomain', 'basicauth', 'header'] as $field) {
                 $relation = $model->getNodeByReference('reverseproxy.' . $group . '.' . $uuid . '.' . $field);
                 if ($relation instanceof OPNsense\Base\FieldTypes\ModelRelationField) {
                     $relation->getCachedData(Caddy::class, 'reverseproxy.' . $field, true);
@@ -152,6 +179,8 @@ try {
     ];
     $internal = "# Managed by declarative-dale/nixflix\n";
     foreach ($manifest['services'] as $name=>$port) {
+        // The loopback backends use native Caddy domains and the VM's HTTP proxy.
+        if (in_array($name, $loopbackServices, true)) continue;
         $internal .= "https://{$name}.vm.internal {\n tls internal\n" .
             " @denied not remote_ip 10.69.0.0/24 10.42.0.0/24\n respond @denied 403\n" .
             " reverse_proxy http://10.69.0.18:{$port} {\n header_down Location ^http:// https://\n }\n}\n";

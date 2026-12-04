@@ -34,6 +34,7 @@
     environment.systemPackages = with pkgs; [
       jujutsu
       git
+      nh
       rsync
       sqlite
       (python3.withPackages (p: [

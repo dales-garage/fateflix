@@ -27,12 +27,19 @@ KEYS = {
     "SABNZBD_API_KEY": "sabnzbd",
 }
 MYLAR_KEY = "MYLAR_COMICVINE_API_KEY"
+TMDB_KEY = "KOMETA_TMDB_API_KEY"
+RYOT_TMDB_TOKEN = "RYOT_TMDB_ACCESS_TOKEN"
+PRODUCTION_OPTIONAL = {
+    MYLAR_KEY: "mylar-comicvine",
+    TMDB_KEY: "kometa-tmdb",
+    RYOT_TMDB_TOKEN: "ryot-tmdb",
+}
 
 
 def credential_files(values):
-    if MYLAR_KEY in values:
-        return {**KEYS, MYLAR_KEY: "mylar-comicvine"}
-    return KEYS
+    return KEYS | {
+        key: name for key, name in PRODUCTION_OPTIONAL.items() if key in values
+    }
 
 
 def validate(values):
@@ -49,6 +56,14 @@ def validate(values):
         r"[a-fA-F0-9]{40}", values[MYLAR_KEY].strip()
     ):
         raise ValueError("Invalid Comic Vine API key")
+    if TMDB_KEY in values and not re.fullmatch(
+        r"[a-fA-F0-9]{32}", values[TMDB_KEY].strip()
+    ):
+        raise ValueError("Invalid TMDb v3 API key")
+    if RYOT_TMDB_TOKEN in values and not re.fullmatch(
+        r"[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+){2}", values[RYOT_TMDB_TOKEN].strip()
+    ):
+        raise ValueError("Invalid Ryot TMDb read access token")
     lines = dict(
         line.split("=", 1)
         for line in values["SMB_CREDENTIALS"].splitlines()
@@ -156,9 +171,11 @@ def main():
     try:
         if args.action == "emit":
             values = {key: os.environ.get(key, "") for key in KEYS}
-            comicvine = os.environ.get(MYLAR_KEY, "").strip()
-            if role == "production" and comicvine:
-                values[MYLAR_KEY] = comicvine
+            if role == "production":
+                for key in PRODUCTION_OPTIONAL:
+                    value = os.environ.get(key, "").strip()
+                    if value:
+                        values[key] = value
             validate(values)
             json.dump(values, sys.stdout)
         else:
@@ -168,9 +185,9 @@ def main():
             if (
                 role != "production"
                 and isinstance(values, dict)
-                and MYLAR_KEY in values
+                and (PRODUCTION_OPTIONAL.keys() & values.keys())
             ):
-                raise ValueError("Mylar credential is production-only")
+                raise ValueError("Production-only credential")
             install(values, Path("/var/lib/nixflix-secrets"))
     except (ValueError, OSError, KeyError):
         sys.exit("Secret provisioning failed; no credential values were printed.")

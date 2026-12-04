@@ -11,6 +11,7 @@ let
   service = cfg.systemd.services.homepage-dashboard;
   cards = lib.concatMap (group: lib.concatLists (lib.attrValues group)) dashboard.services;
   entries = lib.concatMap lib.attrValues cards;
+  tracearr = (builtins.head (builtins.filter (card: card ? Tracearr) cards)).Tracearr;
   manifest = builtins.fromJSON (builtins.readFile ../../hosts/nixflix/local-services.json);
   expected = builtins.removeAttrs manifest.services [
     "homepage"
@@ -64,7 +65,20 @@ assert builtins.all (
     entry: entry.href == "https://${name}.vm.internal/" + (if name == "plex" then "web/" else "")
   ) entries
 ) (builtins.attrNames expected);
-assert builtins.length (builtins.filter (entry: entry ? widget) entries) == 7;
+assert builtins.length (builtins.filter (entry: entry ? widget) entries) == 8;
+assert tracearr.widget.type == "customapi";
+assert tracearr.widget.url == "http://127.0.0.1:3100/api/v2/public/streams?summary=true";
+assert tracearr.widget.headers.Authorization == "Bearer {{HOMEPAGE_FILE_TRACEARR}}";
+assert
+  map (mapping: mapping.field.summary) tracearr.widget.mappings == [
+    "total"
+    "transcodes"
+    "direct_plays"
+    "total_bitrate"
+  ];
+assert service.environment.HOMEPAGE_FILE_TRACEARR == "%d/TRACEARR";
+assert builtins.elem "TRACEARR:/var/lib/nixflix-secrets/tracearr-homepage-api-key"
+  service.serviceConfig.LoadCredential;
 assert builtins.all (entry: lib.hasPrefix "http://127.0.0.1:" entry.siteMonitor) entries;
 assert service.environment.HOMEPAGE_FILE_SONARR_4K == "%d/SONARR_4K";
 assert builtins.elem "SONARR_4K:/var/lib/nixflix-secrets/current/sonarr-4k"
@@ -86,12 +100,22 @@ assert !(cfg.services.caddy.virtualHosts ? "http://homepage.dalebox.pw");
 assert !(builtins.elem "homepage" manifest.publicServices);
 assert !(lib.hasInfix "*" dashboard.allowedHosts);
 assert linksOnly.systemd.services.homepage-dashboard.serviceConfig.LoadCredential == [ ];
-assert builtins.length localCards == 15;
+assert builtins.length localCards == 19;
 assert builtins.all (
   card:
-  builtins.all (entry: !(entry ? widget) && lib.hasPrefix "http://10.69.0.18:" entry.href) (
-    lib.attrValues card
-  )
+  builtins.all (
+    entry:
+    !(entry ? widget)
+    && (
+      lib.hasPrefix "http://10.69.0.18:" entry.href
+      || builtins.elem entry.href [
+        "https://kavita.vm.internal/"
+        "https://komga.vm.internal/"
+        "https://ryot.vm.internal/"
+        "https://tracearr.vm.internal/"
+      ]
+    )
+  ) (lib.attrValues card)
 ) localCards;
 assert standalone.systemd.services.homepage-dashboard.environment.HOSTNAME == "127.0.0.1";
 assert

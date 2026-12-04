@@ -5,6 +5,7 @@
   "routerAddress": "10.69.0.1",
   "publicNames": { "seerr": "seeme" },
   "publicAuthServices": [],
+  "loopbackServices": ["kavita", "komga", "tracearr", "ryot"],
   "publicServices": ["plex", "seerr", "prowlarr", "audiobookshelf", "mylar3", "lidarr", "tautulli"],
   "services": {
     "homepage": 8082,
@@ -25,6 +26,10 @@
     "shelfarr": 5056,
     "whisparr": 6969,
     "mylar3": 8090,
-    "stash": 9999
+    "stash": 9999,
+    "kavita": 5000,
+    "komga": 25600,
+    "tracearr": 3100,
+    "ryot": 8001
   }
 }
