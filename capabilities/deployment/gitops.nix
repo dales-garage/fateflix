@@ -149,6 +149,14 @@ in
         timeout = "10s";
       }
     ]
+    ++ lib.optional (config.nixflix.notifiarr.enable && config.fateflix.mediaApps.tracearr.enable) {
+      name = "tracearr-alert-relay";
+      type = "http";
+      check = "http://127.0.0.1:9199/health/tracearr-alert-relay";
+      expect = "200";
+      interval = "5m";
+      timeout = "10s";
+    }
     ++
       map
         (name: {

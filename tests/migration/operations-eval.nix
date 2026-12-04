@@ -151,6 +151,7 @@ assert
     "http://127.0.0.1:9199/advisory/capacity-critical"
     "http://127.0.0.1:9199/advisory/capacity-warning"
     "http://127.0.0.1:9199/health/platform"
+    "http://127.0.0.1:9199/health/tracearr-alert-relay"
   ];
 pkgs.runCommand "operations-eval" { } ''
   ${pkgs.lib.concatMapStringsSep "\n" (role: ''
