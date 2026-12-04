@@ -4,6 +4,13 @@
   modulesPath,
   ...
 }:
+let
+  # The upstream guest agent still fixes the XenStore address table at ten
+  # entries per family. IPv6 privacy address rotation can exhaust that table.
+  xenGuestAgent = pkgs.xen-guest-agent.overrideAttrs (old: {
+    patches = (old.patches or [ ]) ++ [ ./xen-guest-address-slots.patch ];
+  });
+in
 {
   imports = [
     ./hardware-configuration.nix
@@ -88,7 +95,7 @@
       ];
       serviceConfig = {
         Type = "simple";
-        ExecStart = "${pkgs.xen-guest-agent}/bin/xen-guest-agent";
+        ExecStart = "${xenGuestAgent}/bin/xen-guest-agent";
         Restart = "always";
         RestartSec = "5s";
       };

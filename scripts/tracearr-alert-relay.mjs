@@ -10,24 +10,55 @@ const RULES = {
     name: 'Remote 4K downgrade',
     events: ['stream_started', 'violation_detected'],
   },
+  serverDown: {
+    name: 'Server down',
+    title: 'Plex server unavailable',
+    events: ['server_down'],
+  },
+  serverUp: {
+    name: 'Server back up',
+    title: 'Plex server restored',
+    events: ['server_up'],
+    severity: 'Recovery',
+    color: '27AE60',
+  },
+  newDevice: { name: 'New device', title: 'New Plex playback device', events: ['new_device'] },
+  serverUpdate: {
+    name: 'Plex server update',
+    events: ['server_update_available'],
+    severity: 'Info',
+    color: '3498DB',
+  },
+  tracearrUpdate: {
+    name: 'Tracearr update',
+    events: ['tracearr_update_available'],
+    severity: 'Info',
+    color: '3498DB',
+  },
 };
 
 function loadConfig(path) {
   const config = JSON.parse(readFileSync(path, 'utf8'));
-  const ids = Object.keys(RULES).map((name) => config.rules?.[name]);
+  const entries = Object.entries(config.rules ?? {});
+  const ids = entries.map(([, id]) => id);
   if (
     typeof config.channel !== 'string' ||
     !/^[1-9][0-9]{14,21}$/.test(config.channel) ||
+    !config.rules?.concurrent ||
+    !config.rules?.downgrade ||
+    entries.some(([name]) => !Object.hasOwn(RULES, name)) ||
     new Set(ids).size !== ids.length ||
     ids.some((value) => !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value))
   ) {
-    throw new Error('Relay requires a Discord channel and two Tracearr automation IDs');
+    throw new Error('Relay requires a Discord channel and unique, supported Tracearr automation IDs');
   }
   return config;
 }
 
 export function formatNotification(config, packet) {
-  const kind = Object.keys(RULES).find((name) => config.rules[name] === packet?.automation?.id);
+  const automationId = packet?.automation?.id;
+  if (!automationId) return null;
+  const kind = Object.keys(RULES).find((name) => config.rules[name] === automationId);
   const rule = RULES[kind];
   if (!rule?.events.includes(packet.event) || packet.automation.name !== rule.name) return null;
 
@@ -38,6 +69,7 @@ export function formatNotification(config, packet) {
 
   const timestamp = date.toISOString();
   const isTest = packet.automation.title === 'Delivery test';
+  const title = rule.title ?? rule.name;
   const event = createHash('sha256')
     .update(`${kind}|${packet.event}|${timestamp}|${isTest}`)
     .digest('hex')
@@ -45,12 +77,12 @@ export function formatNotification(config, packet) {
   return {
     notification: { name: 'Tracearr redacted alerts', event, update: false },
     discord: {
-      color: 'F39C12',
+      color: rule.color ?? 'F39C12',
       ids: { channel: BigInt(config.channel) },
       text: {
-        title: isTest ? `Delivery test · ${rule.name}` : rule.name,
+        title: isTest ? `Delivery test · ${title}` : title,
         fields: [
-          { title: 'Severity', text: 'Warning', inline: true },
+          { title: 'Severity', text: rule.severity ?? 'Warning', inline: true },
           { title: 'Time (UTC)', text: timestamp, inline: true },
         ],
       },

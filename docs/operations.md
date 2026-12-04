@@ -521,13 +521,29 @@ downgrade rule triggers on stream start and transcode changes when remote
 with a 60-minute cooldown and records an alert in Tracearr.
 
 The relay reads root-owned `/var/lib/nixflix-media-app-secrets/tracearr-alerts.json`.
-Set `channel` to the Discord channel ID as a string and `rules.concurrent` and
-`rules.downgrade` to the two Tracearr automation IDs. The container listens on
-the Tracearr bridge and reads the existing Notifiarr credential through
-systemd. Each alert posts a new Notifiarr Passthrough message containing the rule
-label, severity and UTC time. Use the relay destination's Test button to check
-local connectivity, and confirm labelled delivery tests in Discord before
-removing duplicate routes.
+Set `channel` to the Discord channel ID as a string. `rules.concurrent` and
+`rules.downgrade` hold the two required playback automation IDs. Add these
+optional IDs to the same `rules` object as the notifications are migrated.
+
+| Key | Tracearr automation | Scope |
+| --- | --- | --- |
+| `serverDown` | Server down | Dale.NET |
+| `serverUp` | Server back up | Dale.NET |
+| `newDevice` | New device | Connected Plex accounts |
+| `serverUpdate` | Plex server update | Dale.NET |
+| `tracearrUpdate` | Tracearr update | Tracearr installation |
+
+Each rule sends through the same redacted JSON destination. The relay checks
+the configured ID, rule name and event type. It posts the label, severity and
+UTC time through Notifiarr Passthrough. The relay runs on the Tracearr bridge
+and reads Notifiarr's credential through systemd. Use the destination's Test
+button to check local connectivity. Verify delivery in Discord before turning
+off overlapping Plex availability and device notifications in Notifiarr.
+
+Keep Notifiarr's own checks on the Tracearr app and relay available if you need
+an independent signal when Tracearr or the relay is down. Tracearr's automation
+triggers cover media activity and connected server events. The Arr, download
+queue, NAS, host uptime and capacity checks use their existing sources.
 
 Store the TMDb API Read Access Token in Passage as
 `secretspec/nixflix/default/RYOT_TMDB_ACCESS_TOKEN`, run the Nixflix credential
@@ -555,6 +571,25 @@ containers. Tracearr has a built-in backup tool. Take a PostgreSQL logical
 backup of Ryot before changing its image or database version. To remove an
 integration, remove only its own webhook and leave its persistent state in
 place.
+
+### Scheduled Sonarr and Radarr upgrades
+
+`nixflix-upgrade-search.timer` runs every 20 minutes on production and can
+submit one movie or episode search per run. Over any rolling 24 hours it
+allows up to 20 Sonarr HD searches, 10 Sonarr 4K, 10 Radarr HD and 10 Radarr 4K,
+with a total limit of 50. Autobrr continues evaluating incoming releases.
+Searches use the current quality profiles and include files below their
+custom-format target. Items already queued or searched within seven days are
+skipped. A failed or ambiguous submission still counts against the budget.
+
+The timer pauses during Prowlarr backoff or at 75% of a configured indexer
+query or grab budget. It also pauses when SABnzbd is unavailable, paused, has
+15 or more queued items, or reports less than 75 GiB free. Start
+`nixflix-upgrade-preview.service` to check for a candidate without submitting
+a search. Read results with `journalctl -u nixflix-upgrade-search.service`.
+Stop `nixflix-upgrade-search.timer` to pause scheduled searches until the next
+deployment or start. The rolling search history is stored in
+`/var/lib/nixflix-upgrade-search`.
 
 ### Kavita and the Komga pilot
 
