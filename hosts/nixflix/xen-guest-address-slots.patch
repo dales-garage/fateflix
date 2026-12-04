@@ -1,0 +1,141 @@
+--- a/src/xenstore_schema_std.rs
++++ b/src/xenstore_schema_std.rs
+@@ -1,4 +1,4 @@
+-use crate::datastructs::{KernelInfo, NetEvent, NetEventOp, NetInterface, ToolstackNetInterface};
++use crate::datastructs::{KernelInfo, NetEvent, NetEventOp, ToolstackNetInterface};
+ use crate::publisher::{xs_publish, xs_unpublish, XenstoreSchema};
+ use std::collections::HashMap;
+ use std::io;
+@@ -17,11 +17,20 @@
+     forbidden_control_feature_balloon: bool,
+ }
+
+-const NUM_IFACE_IPS: usize = 10;
+-type IfaceIpList = [Option<IpAddr>; NUM_IFACE_IPS];
++type IfaceIpList = Vec<Option<IpAddr>>;
++#[derive(Default)]
+ struct IfaceIpStruct {
+     v4: IfaceIpList,
+     v6: IfaceIpList,
++}
++
++impl IfaceIpStruct {
++    fn addresses(&mut self, ip: &IpAddr) -> &mut IfaceIpList {
++        match ip {
++            IpAddr::V4(_) => &mut self.v4,
++            IpAddr::V6(_) => &mut self.v6,
++        }
++    }
+ }
+ type IpList = HashMap<u32, IfaceIpStruct>;
+
+@@ -103,7 +112,8 @@
+
+     // see https://xenbits.xen.org/docs/unstable/misc/xenstore-paths.html#domain-controlled-paths
+     fn publish_netevent(&mut self, event: &NetEvent) -> io::Result<()> {
+-        let iface_id = match event.iface.borrow().toolstack_iface {
++        let iface = event.iface.borrow();
++        let iface_id = match iface.toolstack_iface {
+             ToolstackNetInterface::Vif(id) => id,
+             ToolstackNetInterface::None => {
+                 panic!("publish_netevent called with no toolstack iface for {:?}", event);
+@@ -116,15 +126,22 @@
+             },
+             NetEventOp::RmIface => {
+                 xs_unpublish(&self.xs, &xs_iface_prefix)?;
++                self.ip_addresses.remove(&iface.index);
+             },
+             NetEventOp::AddIp(address) => {
+-                let key_suffix = self.munged_address(address, &event.iface.borrow())?;
+-                xs_publish(&self.xs, &format!("{xs_iface_prefix}/{key_suffix}"),
+-                           &address.to_string())?;
++                let addresses = self.ip_addresses.entry(iface.index).or_default().addresses(address);
++                let key = address_key(address, assign_ip_slot(address, addresses));
++                xs_publish(&self.xs, &format!("{xs_iface_prefix}/{key}"), &address.to_string())?;
+             },
+             NetEventOp::RmIp(address) => {
+-                let key_suffix = self.munged_address(address, &event.iface.borrow())?;
+-                xs_unpublish(&self.xs, &format!("{xs_iface_prefix}/{key_suffix}"))?;
++                if let Some(iface_addresses) = self.ip_addresses.get_mut(&iface.index) {
++                    let addresses = iface_addresses.addresses(address);
++                    if let Some(slot) = addresses.iter().position(|item| item.as_ref() == Some(address)) {
++                        let key = address_key(address, slot);
++                        xs_unpublish(&self.xs, &format!("{xs_iface_prefix}/{key}"))?;
++                        addresses[slot] = None;
++                    }
++                }
+             },
+
+             // FIXME extend IfaceIpStruct for this
+@@ -144,34 +161,40 @@
+     }
+ }
+
+-impl Schema {
+-    fn munged_address(&mut self, addr: &IpAddr, iface: &NetInterface) -> io::Result<String> {
+-        let ip_entry = self.ip_addresses
+-            .entry(iface.index)
+-            .or_insert(IfaceIpStruct{v4: [None; NUM_IFACE_IPS], v6: [None; NUM_IFACE_IPS]});
+-        let ip_list = match addr { IpAddr::V4(_) => &mut ip_entry.v4,
+-                                   IpAddr::V6(_) => &mut ip_entry.v6 };
+-        let ip_slot = get_ip_slot(addr, ip_list)?;
+-        match addr {
+-            IpAddr::V4(_) => Ok(format!("ipv4/{ip_slot}")),
+-            IpAddr::V6(_) => Ok(format!("ipv6/{ip_slot}")),
+-        }
+-    }
+-}
+-
+-fn get_ip_slot(ip: &IpAddr, list: &mut IfaceIpList) -> io::Result<usize> {
+-    let mut empty_idx: Option<usize> = None;
+-    for (idx, item) in list.iter().enumerate() {
+-        match item {
+-            Some(item) => if item == ip { return Ok(idx) }, // found
+-            None => if empty_idx.is_none() { empty_idx = Some(idx) }
+-        }
+-    }
+-    // not found, insert in empty space if possible
+-    if let Some(idx) = empty_idx {
+-        list[idx] = Some(*ip);
+-        return Ok(idx);
+-    }
+-    Err(io::Error::new(io::ErrorKind::OutOfMemory /*StorageFull?*/,
+-                       "no free slot for a new IP address"))
+-}
++fn address_key(ip: &IpAddr, slot: usize) -> String {
++    match ip {
++        IpAddr::V4(_) => format!("ipv4/{slot}"),
++        IpAddr::V6(_) => format!("ipv6/{slot}"),
++    }
++}
++
++fn assign_ip_slot(ip: &IpAddr, addresses: &mut IfaceIpList) -> usize {
++    if let Some(slot) = addresses.iter().position(|item| item.as_ref() == Some(ip)) {
++        return slot;
++    }
++    if let Some(slot) = addresses.iter().position(Option::is_none) {
++        addresses[slot] = Some(*ip);
++        return slot;
++    }
++    addresses.push(Some(*ip));
++    addresses.len() - 1
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn records_more_than_ten_addresses_and_reuses_released_slots() {
++        let mut addresses = Vec::new();
++        for n in 1..=24 {
++            let ip = IpAddr::V6(std::net::Ipv6Addr::new(0xfd00, 0, 0, 0, 0, 0, 0, n));
++            assert_eq!(assign_ip_slot(&ip, &mut addresses), usize::from(n - 1));
++            assert_eq!(assign_ip_slot(&ip, &mut addresses), usize::from(n - 1));
++        }
++        addresses[3] = None;
++        let rotated = "fd00::100".parse().unwrap();
++        assert_eq!(assign_ip_slot(&rotated, &mut addresses), 3);
++        assert_eq!(addresses.len(), 24);
++    }
++}
