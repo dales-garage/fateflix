@@ -173,6 +173,14 @@ def matches_target(info, kind, item, *, parsed=False):
 def checked_search(call, kind, item, current, profile, indexers):
     field = "episodeId" if kind == "sonarr" else "movieId"
     releases = call("/release", timeout=90, **{field: item})
+    scope = (
+        {"seriesIds": current["seriesId"]} if kind == "sonarr" else {"movieIds": item}
+    )
+    # Arr can accept the same title from an indexer with different NZB metadata.
+    blocked_titles = {
+        entry["sourceTitle"].strip().casefold()
+        for entry in page_records(call, "/blocklist", **scope)
+    }
     ranks = quality_ranks(profile)
     candidates = [
         release
@@ -184,6 +192,7 @@ def checked_search(call, kind, item, current, profile, indexers):
         and release.get("indexerId") in indexers
         and release.get("guid")
         and release.get("title")
+        and release["title"].strip().casefold() not in blocked_titles
         and matches_target(release, kind, item)
         and improves_file(current, release, ranks)
     ]

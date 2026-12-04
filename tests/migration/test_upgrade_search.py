@@ -40,7 +40,7 @@ class UpgradeSearchTests(unittest.TestCase):
         )
 
     def test_checked_search_requires_an_independent_title_match(self):
-        current = self.file(7, "Bluray-1080p", 1080, 1000)
+        current = {**self.file(7, "Bluray-1080p", 1080, 1000), "seriesId": 10}
         profile = {
             "items": [{"quality": current["quality"]["quality"], "allowed": True}]
         }
@@ -63,12 +63,25 @@ class UpgradeSearchTests(unittest.TestCase):
         def call(endpoint, **params):
             if endpoint == "/release":
                 return [
+                    {
+                        **good,
+                        "guid": "other-indexer",
+                        "indexerId": 2,
+                        "title": "Blocked Release",
+                    },
                     {**release, "fullSeason": True},
                     release,
                     {**good, "title": "Score only from indexer metadata"},
                     good,
                 ]
-            assert endpoint == "/parse"
+            if endpoint == "/blocklist":
+                self.assertEqual(params, {"page": 1, "pageSize": 100, "seriesIds": 10})
+                return {
+                    "records": [{"sourceTitle": "blocked release"}],
+                    "totalRecords": 1,
+                }
+            self.assertEqual(endpoint, "/parse")
+            self.assertNotEqual(params["title"], "Blocked Release")
             episode = 43 if params["title"] == "Wrong series" else 42
             score = (
                 1000 if params["title"] == "Score only from indexer metadata" else 2000
@@ -80,7 +93,7 @@ class UpgradeSearchTests(unittest.TestCase):
             }
 
         self.assertEqual(
-            upgrade.checked_search(call, "sonarr", 42, current, profile, {1}), good
+            upgrade.checked_search(call, "sonarr", 42, current, profile, {1, 2}), good
         )
         self.assertFalse(
             upgrade.matches_target(
