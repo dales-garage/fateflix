@@ -76,8 +76,9 @@ The encoder uses the source video clock for variable frame timing. A timestamp
 failure or invalid AV1 output can trigger one low-delay retry. A short overrun
 on MP4 input with AAC can also trigger a bounded trim. A retry must pass strict
 decode, frame timing and audio checks before publication. If CIFS reassigns an
-inode, the worker accepts it only when device, size, modification time and the
-recorded whole-file checksum agree.
+inode, the worker requires the recorded whole-file checksum to match. It checks
+the device and size in all cases where the identity changes and accepts a
+refreshed modification time only across its own journalled rename.
 
 The original Stash scene is preserved using the same journalled association,
 primary-file selection and pHash transfer used by the verified remux queue.
