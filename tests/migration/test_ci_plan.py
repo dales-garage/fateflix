@@ -1,6 +1,7 @@
 import importlib.util
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 import unittest
@@ -97,17 +98,19 @@ class SelectionTests(unittest.TestCase):
 
     def test_isolated_tool_runtime_edits_do_not_select_host_or_vm_builds(self):
         workflow = (ROOT / ci.ci_reuse.WORKFLOW).read_text()
-        for expected, runner_changed, old, new in [
-            ({"gitops"}, False, "python-version: '3.15'", "python-version: '3.16'"),
-            ({"renovate"}, False, "node-version: '24.22.3'", "node-version: '24.23.0'"),
-            (None, True, "kvm: ${{ matrix.vm }}", "kvm: false"),
+        for expected, runner_changed, pattern, replacement in [
+            ({"gitops"}, False, r"python-version: '[\d.]+'", "python-version: '0.0'"),
+            ({"renovate"}, False, r"node-version: '[\d.]+'", "node-version: '0.0.0'"),
+            (None, True, re.escape("kvm: ${{ matrix.vm }}"), "kvm: false"),
             (None, False, "needs: prepare", "needs: evaluate"),
         ]:
-            with self.subTest(old=old):
-                self.assertIn(old, workflow)
+            with self.subTest(pattern=pattern):
+                edited, substitutions = re.subn(pattern, replacement, workflow, count=1)
+                self.assertEqual(substitutions, 1)
+                self.assertNotEqual(edited, workflow)
                 with tempfile.TemporaryDirectory() as directory:
                     path = Path(directory) / "ci.yml"
-                    path.write_text(workflow.replace(old, new, 1))
+                    path.write_text(edited)
                     with (
                         patch.object(
                             ci.ci_reuse, "git", return_value=workflow.encode()
