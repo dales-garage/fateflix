@@ -99,7 +99,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
-          # Renovate 44 supports Node ^24.11.0; update this pair together.
+          # Keep this Node version within Renovate's supported range.
           node-version: '24.23.0'
       # renovate: datasource=npm depName=renovate
       - run: npx --yes --package renovate@45.14.1 renovate-config-validator --strict renovate.json
