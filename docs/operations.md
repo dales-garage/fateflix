@@ -521,13 +521,29 @@ downgrade rule triggers on stream start and transcode changes when remote
 with a 60-minute cooldown and records an alert in Tracearr.
 
 The relay reads root-owned `/var/lib/nixflix-media-app-secrets/tracearr-alerts.json`.
-Set `channel` to the Discord channel ID as a string and `rules.concurrent` and
-`rules.downgrade` to the two Tracearr automation IDs. The container listens on
-the Tracearr bridge and reads the existing Notifiarr credential through
-systemd. Each alert posts a new Notifiarr Passthrough message containing the rule
-label, severity and UTC time. Use the relay destination's Test button to check
-local connectivity, and confirm labelled delivery tests in Discord before
-removing duplicate routes.
+Set `channel` to the Discord channel ID as a string. `rules.concurrent` and
+`rules.downgrade` hold the two required playback automation IDs. Add these
+optional IDs to the same `rules` object as the notifications are migrated.
+
+| Key | Tracearr automation | Scope |
+| --- | --- | --- |
+| `serverDown` | Server down | Dale.NET |
+| `serverUp` | Server back up | Dale.NET |
+| `newDevice` | New device | Connected Plex accounts |
+| `serverUpdate` | Plex server update | Dale.NET |
+| `tracearrUpdate` | Tracearr update | Tracearr installation |
+
+Each rule sends through the same redacted JSON destination. The relay checks
+the configured ID, rule name and event type. It posts the label, severity and
+UTC time through Notifiarr Passthrough. The relay runs on the Tracearr bridge
+and reads Notifiarr's credential through systemd. Use the destination's Test
+button to check local connectivity. Verify delivery in Discord before turning
+off overlapping Plex availability and device notifications in Notifiarr.
+
+Keep Notifiarr's own checks on the Tracearr app and relay available if you need
+an independent signal when Tracearr or the relay is down. Tracearr's automation
+triggers cover media activity and connected server events. The Arr, download
+queue, NAS, host uptime and capacity checks use their existing sources.
 
 Store the TMDb API Read Access Token in Passage as
 `secretspec/nixflix/default/RYOT_TMDB_ACCESS_TOKEN`, run the Nixflix credential
