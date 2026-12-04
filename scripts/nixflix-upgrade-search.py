@@ -24,7 +24,7 @@ def api(port, credential, version, *, sab=False):
     if not key:
         raise ValueError("Missing API credential")
 
-    def call(path, *, data=None, **params):
+    def call(path, *, data=None, timeout=10, **params):
         if sab:
             params.update(apikey=key, output="json")
         query = "?" + urlencode(params) if params else ""
@@ -34,7 +34,7 @@ def api(port, credential, version, *, sab=False):
             data=body,
             headers={"X-Api-Key": key, "Content-Type": "application/json"},
         )
-        with urlopen(request, timeout=10) as response:
+        with urlopen(request, timeout=timeout) as response:
             return json.load(response)
 
     return call
@@ -96,6 +96,122 @@ def eligible(record, profile, media_file):
     return media_file.get("qualityCutoffNotMet") is True or (
         isinstance(score, int) and isinstance(cutoff, int) and score < cutoff
     )
+
+
+def current_file(call, kind, item):
+    if kind == "sonarr":
+        target = call(
+            f"/episode/{item}", includeSeries="true", includeEpisodeFile="true"
+        )
+        owner = target.get("series") or {}
+        media_file = target.get("episodeFile") or {}
+    else:
+        target = owner = call(f"/movie/{item}")
+        files = call("/moviefile", movieId=item)
+        if len(files) != 1:
+            return None
+        (media_file,) = files
+    if not owner.get("monitored") or not media_file.get("id"):
+        return None
+    profile = call(f"/qualityprofile/{owner['qualityProfileId']}")
+    if not eligible(target, profile, media_file):
+        return None
+    return media_file, profile
+
+
+def quality_ranks(profile):
+    return {
+        row["quality"]["id"]: (rank, group["allowed"] and row["allowed"])
+        for rank, group in enumerate(profile["items"])
+        for row in (group.get("items") or [group])
+        if row.get("quality")
+    }
+
+
+def improves_file(current, release, ranks):
+    old = (current.get("quality") or {}).get("quality") or {}
+    new = (release.get("quality") or {}).get("quality") or {}
+    old_rank = ranks.get(old.get("id"))
+    new_rank = ranks.get(new.get("id"))
+    if old_rank is None or new_rank is None or not new_rank[1]:
+        return False
+    old_res, new_res = old.get("resolution"), new.get("resolution")
+    old_score, new_score = current.get("customFormatScore"), release.get(
+        "customFormatScore"
+    )
+    if not all(type(v) is int for v in (old_res, new_res, old_score, new_score)):
+        return False
+    if (
+        old_res <= 0
+        or new_res < old_res
+        or new_score < old_score
+        or new_rank[0] < old_rank[0]
+    ):
+        return False
+    if (
+        "remux" in old.get("name", "").lower()
+        and "remux" not in new.get("name", "").lower()
+    ):
+        return False
+    return new_score > old_score or new_res > old_res or new_rank[0] > old_rank[0]
+
+
+def matches_target(info, kind, item, *, parsed=False):
+    if kind == "sonarr":
+        episodes = info.get("episodes" if parsed else "mappedEpisodeInfo") or []
+        return [episode.get("id") for episode in episodes] == [item] and (
+            parsed
+            or (
+                info.get("episodeRequested") is True and info.get("fullSeason") is False
+            )
+        )
+    if parsed:
+        return (info.get("movie") or {}).get("id") == item
+    return info.get("movieRequested") is True and info.get("mappedMovieId") == item
+
+
+def checked_search(call, kind, item, current, profile, indexers):
+    field = "episodeId" if kind == "sonarr" else "movieId"
+    releases = call("/release", timeout=90, **{field: item})
+    ranks = quality_ranks(profile)
+    candidates = [
+        release
+        for release in releases
+        if release.get("approved") is True
+        and release.get("downloadAllowed") is True
+        and release.get("rejected") is False
+        and release.get("temporarilyRejected") is False
+        and release.get("indexerId") in indexers
+        and release.get("guid")
+        and release.get("title")
+        and matches_target(release, kind, item)
+        and improves_file(current, release, ranks)
+    ]
+    for release in candidates[:12]:
+        # Parse the title independently of the indexer's IDs. One wrong ID
+        # can otherwise map an unrelated release to the requested episode.
+        parsed = call("/parse", title=release["title"]) or {}
+        score = parsed.get("customFormatScore")
+        info = (
+            parsed.get("parsedEpisodeInfo" if kind == "sonarr" else "parsedMovieInfo")
+            or {}
+        )
+        parsed_quality = (info.get("quality") or {}).get("quality") or {}
+        if (
+            matches_target(parsed, kind, item, parsed=True)
+            and parsed_quality.get("id") == release["quality"]["quality"]["id"]
+            and type(score) is int
+            and improves_file(
+                current,
+                {
+                    **release,
+                    "customFormatScore": min(score, release["customFormatScore"]),
+                },
+                ranks,
+            )
+        ):
+            return release
+    return None
 
 
 def find_candidate(call, kind, recent, cursor, score_first):
@@ -235,6 +351,22 @@ def run(state, config, policy, preview):
                 return f"{name}: eligible candidate found; preview only"
             continue
 
+        current = (
+            current_file(call, instance["type"], item) if item is not None else None
+        )
+        if current is None:
+            item = None
+        if item is not None:
+            indexers = call("/indexer")
+            automatic = {
+                row["id"] for row in indexers if row.get("enableAutomaticSearch")
+            }
+            interactive = {
+                row["id"] for row in indexers if row.get("enableInteractiveSearch")
+            }
+            if not automatic or automatic != interactive:
+                return f"{name}: automatic and interactive search indexers must match"
+
         with state:
             state.execute(
                 "INSERT OR REPLACE INTO scans VALUES (?, ?, ?, ?)",
@@ -248,13 +380,29 @@ def run(state, config, policy, preview):
                 )
             state.execute("DELETE FROM attempts WHERE time <= ?", (now - RETRY_AFTER,))
         if item is not None:
-            data = (
-                {"name": "EpisodeSearch", "episodeIds": [item]}
-                if instance["type"] == "sonarr"
-                else {"name": "MoviesSearch", "movieIds": [item]}
-            )
-            result = call("/command", data=data)
-            return f"{name}: submitted one upgrade search (command {int(result['id'])})"
+            media_file, profile = current
+            kind = instance["type"]
+            release = checked_search(call, kind, item, media_file, profile, automatic)
+            if release is None:
+                return f"{name}: searched item {item}; no verified improvement"
+            if current_file(call, kind, item) != current:
+                return f"{name}: existing file or profile changed during search"
+            field = "episodeId" if kind == "sonarr" else "movieId"
+            if any(
+                row.get(field) == item
+                or (
+                    kind == "sonarr"
+                    and not row.get("episodeId")
+                    and row.get("seriesId")
+                    and row["seriesId"] == media_file.get("seriesId")
+                )
+                for row in page_records(
+                    call, "/queue", page_size=250, includeUnknownSeriesItems="true"
+                )
+            ):
+                return f"{name}: item {item} entered the download queue during search"
+            call("/release", data={key: release[key] for key in ("guid", "indexerId")})
+            return f"{name}: grabbed verified upgrade for item {item} (score {media_file['customFormatScore']} to {release['customFormatScore']})"
     return "No eligible instance or upgrade candidate in this pass"
 
 
