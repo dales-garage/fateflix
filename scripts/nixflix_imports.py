@@ -4,6 +4,7 @@ import argparse
 from contextlib import contextmanager
 from copy import deepcopy
 import fcntl
+from fractions import Fraction
 import json
 import os
 from pathlib import Path, PurePosixPath
@@ -24,6 +25,10 @@ FORMATS = {
     "NixFlix HEVC": (r"(?i)\b(?:x[ ._-]?265|h[ ._-]?265|hevc)\b", 100),
     "NixFlix AV1": (r"(?i)\b(?:av1|av01)\b", 100),
 }
+TIMESTAMP_ERROR = re.compile(
+    r"non[- ]monoton(?:ous|ic(?:ally increasing)?)\s+dts", re.I
+)
+MAX_FRAME_SHIFT = Fraction(1, 8)
 MP4 = r"(?<![a-z0-9])mp4(?![a-z0-9])"
 OTHER_CONTAINERS = r"(?<![a-z0-9])(?:mkv|webm|avi|mov|m4v|wmv|mpeg)(?![a-z0-9])"
 AV1 = r"(?<![a-z0-9])(?:av1|av01)(?![a-z0-9])"
@@ -52,6 +57,14 @@ def whisparr_files(cfg, owner=None):
         query = f"?movieId={owner}" if owner is not None else ""
         return arr(cfg, "GET", "moviefile" + query)
     return arr(cfg, "GET", f"episodefile?seriesId={owner}")
+
+
+class RetryConversion(media.Skip):
+    """One low-delay retry may repair this conversion failure."""
+
+    def __init__(self, message, duration=None):
+        super().__init__(message)
+        self.duration = duration
 
 
 class RetryStashTask(media.Halt):
@@ -668,6 +681,7 @@ class Imports(media.Queue):
             self.save(
                 job,
                 source=sig,
+                source_sha256=media.file_sha256(src, sig),
                 probe=probe,
                 partial=str(partial),
                 phase="encoding",
@@ -676,99 +690,136 @@ class Imports(media.Queue):
         partial = Path(job["partial"])
         media.require(
             partial.parent == src.parent
-            and partial.name.startswith(".nixflix-remux-" + job["id"] + "-"),
+            and partial.name.startswith(".nixflix-remux-" + job["id"] + "-")
+            and partial.suffix == ".part",
             "invalid temporary output path",
         )
-        if job["phase"] == "encoding":
-            media.require(
-                job.get("encoding_attempts", 0) < 3,
-                "encoding interrupted three times; source retained for review",
-            )
-            self.save(job, encoding_attempts=job.get("encoding_attempts", 0) + 1)
-            media.require(
-                media.signature(src) == job["source"], "source changed before encoding"
-            )
-            if os.path.lexists(partial):
-                media.signature(partial)
-                partial.unlink()
-            args = [
-                self.cfg["ffmpeg"],
-                "-hide_banner",
-                "-v",
-                "warning",
-                "-xerror",
-                "-err_detect",
-                "explode",
-                "-nostdin",
-                "-n",
-                "-i",
-                str(src),
-                "-map",
-                "0",
-                "-map_metadata",
-                "0",
-                "-map_chapters",
-                "0",
-                "-c:v",
-                "libsvtav1",
-                "-crf",
-                str(self.cfg["crf"]),
-                "-preset",
-                str(self.cfg["preset"]),
-                "-pix_fmt",
-                "yuv420p10le",
-                "-threads",
-                "2",
-                "-svtav1-params",
-                "lp=2",
-                "-fps_mode",
-                "passthrough",
-                "-c:a",
-                "copy",
-            ]
-            video = next(
-                s for s in job["probe"]["streams"] if s["codec_type"] == "video"
-            )
-            for field, option in (
-                ("color_range", "-color_range"),
-                ("color_space", "-colorspace"),
-                ("color_transfer", "-color_trc"),
-                ("color_primaries", "-color_primaries"),
-            ):
-                if video.get(field) and video[field] not in {"unknown", "unspecified"}:
-                    args += [option, video[field]]
-            audio = [s for s in job["probe"]["streams"] if s["codec_type"] == "audio"]
-            for i, stream in enumerate(audio):
-                if stream["codec_name"] != "aac":
-                    args += [
-                        "-c:a:" + str(i),
-                        "aac",
-                        "-b:a:" + str(i),
-                        "384k" if stream.get("channels", 2) > 2 else "192k",
-                    ]
+        if not job.get("source_sha256"):
+            # Resume older encoding journals only while the original identity
+            # still matches the one recorded before conversion.
+            self.save(job, source_sha256=media.file_sha256(src, job["source"]))
+        while True:
+            try:
+                if job["phase"] == "encoding":
+                    self.encode(job, src, partial)
+                media.require(
+                    job.get("validation_attempts", 0) < 3,
+                    "validation interrupted three times; source retained for review",
+                )
+                self.save(
+                    job, validation_attempts=job.get("validation_attempts", 0) + 1
+                )
+                self.validate(job, src, partial)
+                return
+            except RetryConversion as error:
+                if job.get("timing_repair"):
+                    raise
+                self.save(
+                    job,
+                    phase="encoding",
+                    timing_repair=True,
+                    trim_duration=error.duration,
+                    repair_reason=str(error),
+                )
+
+    def encode(self, job, src, partial):
+        media.require(
+            job.get("encoding_attempts", 0) < 3,
+            "encoding interrupted three times; source retained for review",
+        )
+        self.save(job, encoding_attempts=job.get("encoding_attempts", 0) + 1)
+        self.check_file(job, src, "source", "source changed before encoding")
+        if os.path.lexists(partial):
+            media.signature(partial)
+            partial.unlink()
+        video = next(s for s in job["probe"]["streams"] if s["codec_type"] == "video")
+        # A rate-derived encoder clock rounds variable frame timestamps.
+        time_base = Fraction(video["time_base"])
+        scale = time_base.denominator
+        repair = job.get("timing_repair", False)
+        args = [
+            self.cfg["ffmpeg"],
+            "-hide_banner",
+            "-v",
+            "warning",
+            "-xerror",
+            "-err_detect",
+            "explode",
+            "-nostdin",
+            "-n",
+            "-i",
+            str(src),
+            "-map",
+            "0",
+            "-map_metadata",
+            "0",
+            "-map_chapters",
+            "0",
+            "-c:v",
+            "libsvtav1",
+            "-crf",
+            str(self.cfg["crf"]),
+            "-preset",
+            str(self.cfg["preset"]),
+            "-pix_fmt",
+            "yuv420p10le",
+            "-threads",
+            "2",
+            "-svtav1-params",
+            "lp=2:pred-struct=1" if repair else "lp=2",
+            "-enc_time_base:v",
+            f"1/{scale}",
+            "-video_track_timescale",
+            str(scale),
+            "-fps_mode",
+            "passthrough",
+            "-c:a",
+            "copy",
+        ]
+        if repair:
             args += [
-                "-movflags",
-                "+faststart",
-                "-fs",
-                str(2 * job["source"]["st_size"]),
-                "-f",
-                "mp4",
-                str(partial),
+                "-vf",
+                f"settb=1/{scale},setpts=if(eq(N\\,0)\\,PTS\\,max(PTS\\,PREV_OUTPTS+1))",
             ]
+        if job.get("trim_duration"):
+            args += ["-t", job["trim_duration"]]
+        for field, option in (
+            ("color_range", "-color_range"),
+            ("color_space", "-colorspace"),
+            ("color_transfer", "-color_trc"),
+            ("color_primaries", "-color_primaries"),
+        ):
+            if video.get(field) and video[field] not in {"unknown", "unspecified"}:
+                args += [option, video[field]]
+        audio = [s for s in job["probe"]["streams"] if s["codec_type"] == "audio"]
+        for i, stream in enumerate(audio):
+            if stream["codec_name"] != "aac":
+                args += [
+                    "-c:a:" + str(i),
+                    "aac",
+                    "-b:a:" + str(i),
+                    "384k" if stream.get("channels", 2) > 2 else "192k",
+                ]
+        args += [
+            "-movflags",
+            "+faststart",
+            "-fs",
+            str(2 * job["source"]["st_size"]),
+            "-f",
+            "mp4",
+            str(partial),
+        ]
+        try:
             self.command(args, job)
-            self.save(job, phase="encoded")
-        if job["phase"] == "encoded":
-            media.require(
-                job.get("validation_attempts", 0) < 3,
-                "validation interrupted three times; source retained for review",
-            )
-            self.save(job, validation_attempts=job.get("validation_attempts", 0) + 1)
-            self.validate(job, src, partial)
+        except media.CommandError as error:
+            if TIMESTAMP_ERROR.search(error.diagnostics):
+                raise RetryConversion("muxer rejected video timestamps") from error
+            raise
+        self.save(job, phase="encoded")
 
     def validate(self, job, src, partial):
-        media.require(
-            media.signature(src) == job["source"], "source changed during encoding"
-        )
+        self.check_file(job, src, "source", "source changed during encoding")
+        target = media.signature(partial)
         original, converted = job["probe"], self.probe(partial, job)
         expected = deepcopy(original)
         for stream in expected["streams"]:
@@ -791,14 +842,23 @@ class Imports(media.Queue):
                     new_video.get(key) == old_video[key],
                     "video presentation metadata changed: " + key,
                 )
-        media.require(
-            abs(
-                float(original["format"]["duration"])
-                - float(converted["format"]["duration"])
+        duration = original["format"]["duration"]
+        drift = Fraction(converted["format"]["duration"]) - Fraction(duration)
+        if (
+            Fraction(1, 4) <= drift <= 1
+            and "mp4" in original["format"].get("format_name", "").split(",")
+            and all(
+                s["codec_name"] == "aac"
+                for s in original["streams"]
+                if s["codec_type"] == "audio"
             )
-            < 0.25,
-            "converted duration differs",
-        )
+        ):
+            # MOV edit lists can hide a tail that the muxer otherwise exposes.
+            # The retry must still retain every playable frame and AAC packet.
+            raise RetryConversion(
+                "converted MP4 extended past the original duration", duration
+            )
+        media.require(abs(drift) < Fraction(1, 4), "converted duration differs")
         frames = json.loads(
             self.command(
                 [
@@ -818,40 +878,53 @@ class Imports(media.Queue):
                 output=True,
             )
         )["streams"][0]["nb_read_frames"]
-        decoded = self.command(
-            [
-                self.cfg["ffmpeg"],
-                "-hide_banner",
-                "-v",
-                "error",
-                "-xerror",
-                "-err_detect",
-                "explode",
-                "-nostdin",
-                "-threads",
-                "2",
-                "-i",
-                str(partial),
-                "-map",
-                "0:v:0",
-                "-map",
-                "0:a",
-                "-fps_mode",
-                "passthrough",
-                "-progress",
-                "pipe:1",
-                "-f",
-                "null",
-                "-",
-            ],
-            job,
-            output=True,
-        )
+        try:
+            decoded = self.command(
+                [
+                    self.cfg["ffmpeg"],
+                    "-hide_banner",
+                    "-v",
+                    "error",
+                    "-xerror",
+                    "-err_detect",
+                    "explode",
+                    "-nostdin",
+                    "-threads",
+                    "2",
+                    "-c:v",
+                    "libdav1d",
+                    "-i",
+                    str(partial),
+                    "-map",
+                    "0:v:0",
+                    "-map",
+                    "0:a",
+                    "-fps_mode",
+                    "passthrough",
+                    "-progress",
+                    "pipe:1",
+                    "-f",
+                    "null",
+                    "-",
+                ],
+                job,
+                output=True,
+            )
+        except media.CommandError as error:
+            if "libdav1d" in error.diagnostics and "Invalid data" in error.diagnostics:
+                raise RetryConversion("strict decoder rejected encoded AV1") from error
+            raise
         counts = re.findall(r"^frame=([0-9]+)$", decoded, re.M)
         media.require(
-            bool(counts) and int(counts[-1]) == int(frames) > 0,
+            "progress=end" in decoded
+            and bool(counts)
+            and int(counts[-1]) == int(frames) > 0,
             "decoded frame count differs",
         )
+        if job.get("timing_repair"):
+            self.verify_frame_timing(
+                job, src, partial, original, converted, int(frames)
+            )
         old, new = self.stream_hashes(src, job), self.stream_hashes(partial, job)
         audio = [s for s in original["streams"] if s["codec_type"] == "audio"]
         media.require(
@@ -860,21 +933,73 @@ class Imports(media.Queue):
         for i, stream in enumerate(audio, 1):
             if stream["codec_name"] == "aac":
                 media.require(old[i] == new[i], "copied audio packet hashes differ")
-        media.require(
-            media.signature(src) == job["source"], "source changed during validation"
-        )
+        self.check_file(job, src, "source", "source changed during validation")
+        target_sha256 = media.file_sha256(partial, target)
         s = src.stat()
         os.chown(partial, s.st_uid, s.st_gid)
         os.chmod(partial, stat.S_IMODE(s.st_mode))
         with partial.open("rb") as f:
             os.fsync(f.fileno())
+        media.require(
+            media.signature(partial) == target, "verified temporary file changed"
+        )
         self.save(
             job,
             phase="verified",
-            target=media.signature(partial),
+            target=target,
+            target_sha256=target_sha256,
             hashes=new,
             validated_frames=int(frames),
         )
+
+    def frame_times(self, path, probe, job):
+        frames = json.loads(
+            self.command(
+                [
+                    self.cfg["ffprobe"],
+                    "-v",
+                    "error",
+                    "-threads",
+                    "2",
+                    "-select_streams",
+                    "v:0",
+                    "-show_frames",
+                    "-show_entries",
+                    "frame=best_effort_timestamp",
+                    "-of",
+                    "json",
+                    str(path),
+                ],
+                job,
+                output=True,
+            )
+        )["frames"]
+        video = next(s for s in probe["streams"] if s["codec_type"] == "video")
+        scale = Fraction(video["time_base"])
+        start = Fraction(probe["format"].get("start_time", "0"))
+        media.require(
+            all("best_effort_timestamp" in frame for frame in frames),
+            "playable frame has no presentation timestamp",
+        )
+        return [frame["best_effort_timestamp"] * scale - start for frame in frames]
+
+    def verify_frame_timing(self, job, src, partial, original, converted, frames):
+        before = self.frame_times(src, original, job)
+        after = self.frame_times(partial, converted, job)
+        media.require(
+            len(before) == len(after) == frames, "playable frame count differs"
+        )
+        video = next(s for s in original["streams"] if s["codec_type"] == "video")
+        tick = Fraction(1, Fraction(video["time_base"]).denominator)
+        expected = None
+        for i, (old, new) in enumerate(zip(before, after)):
+            expected = old if expected is None else max(old, expected + tick)
+            media.require(
+                abs(new - old) < MAX_FRAME_SHIFT
+                and abs(new - expected) <= Fraction(1, 500)
+                and (i == 0 or new > after[i - 1]),
+                "repaired video timestamps differ from the playable timeline",
+            )
 
     def finalize(self, job):
         target = str(PurePosixPath(job["path"]).with_suffix(self.destination_suffix()))

@@ -11,6 +11,7 @@ import ctypes
 from datetime import datetime
 import errno
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path, PurePosixPath
@@ -32,6 +33,12 @@ ACTIVITY = {"resume_time", "play_duration", "play_count", "o_counter", "files"}
 
 class Skip(Exception):
     """Candidate needs review; keep its source."""
+
+
+class CommandError(Skip):
+    def __init__(self, diagnostics):
+        super().__init__("media command failed; private job log contains details")
+        self.diagnostics = diagnostics
 
 
 class Halt(Exception):
@@ -57,11 +64,31 @@ def atomic_json(path, value):
             temporary.unlink(missing_ok=True)
 
 
-def signature(path):
-    s = Path(path).lstat()
+def regular_signature(s):
     if not stat.S_ISREG(s.st_mode):
         raise Skip("not a regular file")
     return {k: getattr(s, k) for k in ("st_dev", "st_ino", "st_size", "st_mtime_ns")}
+
+
+def signature(path):
+    return regular_signature(Path(path).lstat())
+
+
+def file_sha256(path, expected):
+    with os.fdopen(
+        os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb"
+    ) as f:
+        require(
+            regular_signature(os.fstat(f.fileno())) == expected,
+            "file changed before checksum",
+        )
+        digest = hashlib.file_digest(f, "sha256").hexdigest()
+        require(
+            regular_signature(os.fstat(f.fileno())) == expected,
+            "file changed during checksum",
+        )
+    require(signature(path) == expected, "file path changed during checksum")
+    return digest
 
 
 def require(condition, message):
@@ -263,7 +290,8 @@ class Queue:
         # Children inherit the lock. A kernel-blocked orphan prevents a second
         # worker even if its Python parent is terminated. No automatic retries.
         options = {"pass_fds": (self.lock_fd,) if self.lock_fd is not None else ()}
-        with (self.jobs / (job["id"] + ".log")).open("ab") as log:
+        with (self.jobs / (job["id"] + ".log")).open("a+b") as log:
+            start = log.seek(0, os.SEEK_END)
             try:
                 result = subprocess.run(
                     args,
@@ -277,8 +305,9 @@ class Queue:
                 raise Halt(
                     "media command timed out; stop before processing another file"
                 ) from error
-        if result.returncode:
-            raise Skip("media command failed; private job log contains details")
+            if result.returncode:
+                log.seek(max(start, log.seek(0, os.SEEK_END) - 16384))
+                raise CommandError(log.read().decode(errors="replace"))
         return result.stdout.decode() if output else None
 
     def probe(self, path, job):
@@ -345,6 +374,21 @@ class Queue:
 
     def finalize(self, job):
         """Optional integration work after verified media replacement."""
+
+    def check_file(self, job, path, field, message):
+        expected, current = job[field], signature(path)
+        if current == expected:
+            return
+        # CIFS can reassign the client-side inode after dropping its cache.
+        # Other changes and old journals without a saved checksum stay blocked.
+        digest = job.get(field + "_sha256")
+        require(
+            digest
+            and {key for key in expected if expected[key] != current[key]} == {"st_ino"}
+            and file_sha256(path, current) == digest,
+            message,
+        )
+        self.save(job, **{field: current})
 
     def process(self, job):
         exclusion = candidate_exclusion(job["path"])
@@ -417,7 +461,8 @@ class Queue:
         partial = Path(job["partial"])
         require(
             partial.parent == src.parent
-            and partial.name.startswith(".nixflix-remux-" + job["id"] + "-"),
+            and partial.name.startswith(".nixflix-remux-" + job["id"] + "-")
+            and partial.suffix == ".part",
             "invalid partial path in journal",
         )
         if job["phase"] == "remuxing":
@@ -490,23 +535,22 @@ class Queue:
             )
 
         if job["phase"] == "verified":
+            self.check_file(job, src, "source", "source changed before publication")
             if os.path.lexists(dst):
                 # Recover a crash between the no-replace rename and journalling.
                 require(
-                    not os.path.lexists(partial) and signature(dst) == job["target"],
+                    not os.path.lexists(partial),
                     "MP4 destination conflict",
                 )
+                self.check_file(job, dst, "target", "MP4 destination conflict")
             else:
-                require(
-                    signature(partial) == job["target"],
-                    "verified temporary file changed",
+                self.check_file(
+                    job, partial, "target", "verified temporary file changed"
                 )
                 publish(partial, dst)
             self.save(job, phase="published")
 
-        require(
-            signature(dst) == job["target"], "verified MP4 changed after publication"
-        )
+        self.check_file(job, dst, "target", "verified MP4 changed after publication")
         if job["phase"] == "published":
             if not job.get("scan_id"):
                 options = {"paths": [mp4_path], "rescan": False}
@@ -631,24 +675,28 @@ class Queue:
             )
             self.save(job, phase="selected")
 
+        held = partial.with_suffix(".original")
         if job["phase"] == "selected":
             current = self.scene(job["scene_id"])
             require(
                 current and current["files"][0]["id"] == job["target_id"],
                 "MP4 is no longer the primary file",
             )
-            require(
-                signature(dst) == job["target"] and bool(job["hashes"]),
-                "verified MP4 is unavailable",
-            )
+            require(bool(job["hashes"]), "verified MP4 is unavailable")
+            self.check_file(job, dst, "target", "verified MP4 is unavailable")
             if os.path.lexists(src):
-                require(
-                    signature(src) == job["source"], "source changed; refuse deletion"
+                self.check_file(
+                    job, src, "source", "source changed; refuse replacement"
                 )
-                # Record intent first. A crash after unlink is recoverable using
-                # the already verified MP4 and the non-primary original ID.
-                self.save(job, deleting_source=True)
-                src.unlink()
+                require(
+                    not os.path.lexists(held), "retained original path already exists"
+                )
+                # Hide the original from the library rescan while keeping it
+                # available until all integration checks have completed.
+                self.save(job, holding_source=True)
+                publish(src, held)
+            elif job.get("holding_source"):
+                self.check_file(job, held, "source", "retained original changed")
             else:
                 require(
                     job.get("deleting_source"), "source disappeared outside this queue"
@@ -660,6 +708,26 @@ class Queue:
             self.save(job, phase="finalizing")
         if job["phase"] == "finalizing":
             self.finalize(job)
+            self.save(job, phase="cleanup")
+        if job["phase"] == "cleanup":
+            if job.get("holding_source"):
+                current = self.scene(job["scene_id"])
+                require(
+                    current and current["files"][0]["id"] == job["target_id"],
+                    "MP4 is no longer the primary file",
+                )
+                self.check_file(
+                    job, dst, "target", "verified MP4 changed before cleanup"
+                )
+                if os.path.lexists(held):
+                    self.check_file(job, held, "source", "retained original changed")
+                    self.save(job, removing_held_source=True)
+                    held.unlink()
+                else:
+                    require(
+                        job.get("removing_held_source"),
+                        "retained original disappeared outside this queue",
+                    )
             self.save(job, phase="complete", status="complete", completed=time.time())
 
     def run(self, limit=None, retry=False):
