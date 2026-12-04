@@ -375,17 +375,17 @@ class Queue:
     def finalize(self, job):
         """Optional integration work after verified media replacement."""
 
-    def check_file(self, job, path, field, message):
+    def check_file(self, job, path, field, message, *, after_rename=False):
         expected, current = job[field], signature(path)
         if current == expected:
             return
         # CIFS can reassign the client-side inode after dropping its cache.
-        # Other changes and old journals without a saved checksum stay blocked.
+        # It can also refresh mtime when we rename a file on the share.
+        changed = {key for key in expected if expected[key] != current[key]}
+        allowed = {"st_ino", "st_mtime_ns"} if after_rename else {"st_ino"}
         digest = job.get(field + "_sha256")
         require(
-            digest
-            and {key for key in expected if expected[key] != current[key]} == {"st_ino"}
-            and file_sha256(path, current) == digest,
+            digest and changed <= allowed and file_sha256(path, current) == digest,
             message,
         )
         self.save(job, **{field: current})
@@ -542,12 +542,18 @@ class Queue:
                     not os.path.lexists(partial),
                     "MP4 destination conflict",
                 )
-                self.check_file(job, dst, "target", "MP4 destination conflict")
             else:
                 self.check_file(
                     job, partial, "target", "verified temporary file changed"
                 )
                 publish(partial, dst)
+            self.check_file(
+                job,
+                dst,
+                "target",
+                "verified MP4 changed during publication",
+                after_rename=True,
+            )
             self.save(job, phase="published")
 
         self.check_file(job, dst, "target", "verified MP4 changed after publication")
@@ -695,8 +701,14 @@ class Queue:
                 # available until all integration checks have completed.
                 self.save(job, holding_source=True)
                 publish(src, held)
-            elif job.get("holding_source"):
-                self.check_file(job, held, "source", "retained original changed")
+            if job.get("holding_source"):
+                self.check_file(
+                    job,
+                    held,
+                    "source",
+                    "retained original changed during move",
+                    after_rename=True,
+                )
             else:
                 require(
                     job.get("deleting_source"), "source disappeared outside this queue"

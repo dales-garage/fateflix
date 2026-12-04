@@ -583,6 +583,45 @@ class ConversionTests(unittest.TestCase):
         self.assertTrue(self.source.exists())
         self.assertFalse(self.source.with_suffix(".av1.mp4").exists())
 
+    def test_worker_rename_accepts_cifs_mtime_refresh_with_identical_bytes(self):
+        rename = media.publish
+        destinations = []
+
+        def refresh(source, destination):
+            before = source.stat()
+            rename(source, destination)
+            os.utime(
+                destination, ns=(before.st_atime_ns, before.st_mtime_ns + 10_000_000)
+            )
+            destinations.append(destination.suffix)
+
+        with patch.object(media, "publish", side_effect=refresh):
+            self.queue.run_imports()
+        self.assertEqual(destinations, [".mp4", ".original"])
+        self.assertEqual(self.job()["status"], "complete", self.job())
+        self.assertFalse(self.source.exists())
+
+    def test_worker_rename_cannot_accept_changed_bytes_with_an_mtime_refresh(self):
+        rename = media.publish
+        original = self.source.read_bytes()
+
+        def corrupt(source, destination):
+            before = source.stat()
+            rename(source, destination)
+            with destination.open("r+b") as out:
+                first = out.read(1)
+                out.seek(0)
+                out.write(bytes([first[0] ^ 1]))
+            os.utime(
+                destination, ns=(before.st_atime_ns, before.st_mtime_ns + 10_000_000)
+            )
+
+        with patch.object(media, "publish", side_effect=corrupt):
+            self.queue.run_imports()
+        self.assertEqual(self.job()["status"], "skipped", self.job())
+        self.assertIn("changed during publication", self.job()["error"])
+        self.assertEqual(self.source.read_bytes(), original)
+
     def test_resuming_identification_does_not_reencode_or_repeat_deletion(self):
         original = self.source.read_bytes()
         with patch.object(
