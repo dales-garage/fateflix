@@ -323,11 +323,30 @@ class HealthTests(unittest.TestCase):
 
             self.assertEqual(status("/health"), 503)
             self.assertEqual(status("/health/platform"), 200)
+            self.assertEqual(status("/health/tracearr-alert-relay"), 503)
+            report["checks"]["tracearr-alert-relay"] = {"healthy": True}
+            self.assertEqual(status("/health/tracearr-alert-relay"), 200)
+            self.assertTrue(
+                health.healthy(
+                    report,
+                    {"status": "failed"},
+                    {},
+                    105,
+                    "boot",
+                    "/current",
+                    check="tracearr-alert-relay",
+                )
+            )
+            report["checks"]["tracearr-alert-relay"]["healthy"] = False
+            self.assertEqual(status("/health/tracearr-alert-relay"), 503)
+            self.assertEqual(status("/health/platform"), 200)
+            report["checks"]["tracearr-alert-relay"]["healthy"] = True
             report["checks"]["nas"]["healthy"] = False
             self.assertEqual(status("/health/platform"), 503)
             report["checks"]["nas"]["healthy"] = True
             report["checked"] = -1000
             self.assertEqual(status("/health/platform"), 503)
+            self.assertEqual(status("/health/tracearr-alert-relay"), 503)
             read.side_effect = FileNotFoundError()
             self.assertEqual(status("/health/platform"), 503)
 

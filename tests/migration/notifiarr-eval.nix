@@ -77,6 +77,10 @@ assert
     builtins.filter (check: pkgs.lib.hasPrefix "FreeCORE " check.name) client.settings.service
   ) == 2;
 assert builtins.all (name: checkFor name != null) addOns;
+assert (checkFor "tracearr").check == "http://127.0.0.1:3100/health";
+assert
+  (checkFor "tracearr-alert-relay").check == "http://127.0.0.1:9199/health/tracearr-alert-relay";
+assert (checkFor "tracearr-alert-relay").expect == "200";
 assert builtins.all (name: !(builtins.elem name cfg.networking.firewall.allowedTCPPorts)) [
   5000
   25600
