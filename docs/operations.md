@@ -579,8 +579,13 @@ submit one movie or episode search per run. Over any rolling 24 hours it
 allows up to 20 Sonarr HD searches, 10 Sonarr 4K, 10 Radarr HD and 10 Radarr 4K,
 with a total limit of 50. Autobrr continues evaluating incoming releases.
 Searches use the current quality profiles and include files below their
-custom-format target. Items already queued or searched within seven days are
-skipped. A failed or ambiguous submission still counts against the budget.
+custom-format target. The timer reviews the release results before grabbing
+one. A release must improve at least one of custom-format score, resolution,
+or quality tier without lowering another. Existing remuxes require a remux
+replacement. The release and a separate title parse must agree on the exact
+episode or movie, and the title alone must meet the current file's score.
+The timer skips items already queued or searched within seven days. A failed
+or ambiguous search still counts against the budget.
 
 The timer pauses during Prowlarr backoff or at 75% of a configured indexer
 query or grab budget. It also pauses when SABnzbd is unavailable, paused, has
