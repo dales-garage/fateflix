@@ -52,6 +52,11 @@ in
       default = 8;
       description = "SVT-AV1 encoding preset.";
     };
+    keyframeIntervalSeconds = lib.mkOption {
+      type = lib.types.ints.positive;
+      default = 2;
+      description = "Target interval in seconds between independently seekable AV1 keyframes.";
+    };
     cpuQuota = lib.mkOption {
       type = lib.types.str;
       default = "150%";
@@ -77,7 +82,12 @@ in
       mediaRoot = "${config.nixflix.mediaDir}/porn";
       mount = config.fateflix.storage.root;
       requireMount = true;
-      inherit (cfg) crf preset reserveBytes;
+      inherit (cfg)
+        crf
+        preset
+        keyframeIntervalSeconds
+        reserveBytes
+        ;
       commandTimeout = 21600;
       ffmpeg = "${pkgs.ffmpeg}/bin/ffmpeg";
       ffprobe = "${pkgs.ffmpeg}/bin/ffprobe";

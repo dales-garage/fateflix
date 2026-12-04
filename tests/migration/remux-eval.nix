@@ -33,6 +33,7 @@ assert imports.serviceConfig.KillMode == "control-group";
 assert imports.restartIfChanged == false;
 assert imports.serviceConfig.ReadWritePaths == [ "/data/media/porn" ];
 assert importSettings.crf == 28 && importSettings.preset == 8;
+assert importSettings.keyframeIntervalSeconds == 2;
 assert importSettings.reserveBytes == 536870912000;
 assert cfg.systemd.services.nixflix-import-ingest.serviceConfig.InaccessiblePaths == [ "/data" ];
 assert cfg.systemd.timers.nixflix-import-worker.timerConfig.OnUnitInactiveSec == "1m";

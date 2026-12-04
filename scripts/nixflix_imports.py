@@ -737,6 +737,7 @@ class Imports(media.Queue):
         time_base = Fraction(video["time_base"])
         scale = time_base.denominator
         repair = job.get("timing_repair", False)
+        keyframe_interval = self.cfg.get("keyframeIntervalSeconds", 2)
         args = [
             self.cfg["ffmpeg"],
             "-hide_banner",
@@ -767,6 +768,10 @@ class Imports(media.Queue):
             "2",
             "-svtav1-params",
             "lp=2:pred-struct=1" if repair else "lp=2",
+            "-flags:v",
+            "+cgop",
+            "-force_key_frames:v",
+            f"expr:if(isnan(prev_forced_t),1,gte(t,prev_forced_t+{keyframe_interval}))",
             "-enc_time_base:v",
             f"1/{scale}",
             "-video_track_timescale",
