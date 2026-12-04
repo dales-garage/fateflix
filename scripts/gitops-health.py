@@ -259,7 +259,8 @@ def check():
     catalog = manifest["serviceCatalog"]
     if set(services) != set(catalog):
         raise ValueError("Service catalog and port manifest disagree")
-    notifiarr_enabled = manifest.get("monitoring", {}).get("notifiarr", True)
+    monitoring = manifest.get("monitoring", {})
+    notifiarr_enabled = monitoring.get("notifiarr", True)
     jobs = [
         (
             name,
@@ -282,7 +283,7 @@ def check():
             ("notifiarr", notifiarr),
             ("seerr-webhook", lambda: seerr(services["seerr"])),
         ]
-        if "tracearr" in services:
+        if monitoring.get("tracearrAlertRelay", False):
             jobs.append(("tracearr-alert-relay", tracearr_alert_relay))
     if "sabnzbd" in services:
         jobs.append(("sabnzbd-api", lambda: sabnzbd(services["sabnzbd"])))

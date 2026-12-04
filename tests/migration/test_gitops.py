@@ -1,3 +1,4 @@
+import contextlib
 import bz2
 import gzip
 from contextlib import ExitStack
@@ -207,6 +208,30 @@ class HealthTests(unittest.TestCase):
                 "http://127.0.0.1/api/v3/system/status",
                 {"Host": "sonarr.vm.internal", "X-Api-Key": "private-key"},
             )
+
+    def test_relay_check_uses_monitoring_flag_without_a_tracearr_service(self):
+        manifest = {
+            "services": {"seerr": 5055},
+            "serviceCatalog": {"seerr": {"aliasOf": None, "apiVersion": None}},
+            "monitoring": {"notifiarr": True, "tracearrAlertRelay": True},
+        }
+        with (
+            patch.object(health, "read_json", return_value=manifest),
+            patch.object(
+                health,
+                "run_check",
+                side_effect=lambda item: (item[0], {"healthy": True}),
+            ),
+            patch.object(health, "write_json") as write,
+            patch.object(health.ops, "cached_probe", return_value={}),
+            patch.object(health.Path, "read_text", return_value="boot"),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            self.assertEqual(health.check(), 0)
+            self.assertIn("tracearr-alert-relay", write.call_args.args[1]["checks"])
+            manifest["monitoring"]["tracearrAlertRelay"] = False
+            self.assertEqual(health.check(), 0)
+            self.assertNotIn("tracearr-alert-relay", write.call_args.args[1]["checks"])
 
     def test_health_freshness_rejects_future_and_expired_reports(self):
         report = {
