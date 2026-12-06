@@ -33,6 +33,52 @@ let
       }
     ];
   };
+  sonarrProfile =
+    resolution: discTiers:
+    let
+      guide = builtins.fromJSON (
+        builtins.readFile "${inputs.trash-guides}/docs/json/sonarr/quality-profiles/web-${resolution}-alternative.json"
+      );
+      preferBluray =
+        items: tier:
+        let
+          bluray = lib.findFirst (item: item.name == "Bluray-${tier}") (throw "Missing Bluray-${tier}") items;
+        in
+        lib.concatMap (
+          item:
+          if item.name == "WEB ${tier}" then
+            [
+              bluray
+              item
+            ]
+          else
+            lib.optional (item.name != bluray.name) item
+        ) items;
+    in
+    {
+      inherit (guide) trash_id;
+      reset_unmatched_scores.enabled = true;
+      upgrade = {
+        allowed = guide.upgradeAllowed;
+        until_quality = guide.cutoff;
+      };
+      qualities = map (
+        item:
+        {
+          inherit (item) name;
+          # The UHD Sonarr instance serves only 2160p.
+          enabled =
+            if resolution == "2160p" then
+              builtins.elem item.name [
+                "Bluray-2160p"
+                "WEB 2160p"
+              ]
+            else
+              item.allowed;
+        }
+        // lib.optionalAttrs (item ? items) { qualities = item.items; }
+      ) (lib.foldl' preferBluray guide.items discTiers);
+    };
   images = builtins.fromJSON (builtins.readFile ../../hosts/nixflix/containers.json);
   # Only these two applications still use containers; retired migration pins
   # remain in containers.json, not a second runtime port catalog here.
@@ -67,8 +113,19 @@ in
       enable = true;
       cleanupUnmanagedProfiles.enable = false;
       config = {
-        sonarr.sonarr.media_naming = lib.mkForce null;
-        sonarr.sonarr-4k.media_naming = lib.mkForce null;
+        sonarr.sonarr = {
+          media_naming = lib.mkForce null;
+          quality_profiles = [
+            (sonarrProfile "1080p" [
+              "1080p"
+              "720p"
+            ])
+          ];
+        };
+        sonarr.sonarr-4k = {
+          media_naming = lib.mkForce null;
+          quality_profiles = [ (sonarrProfile "2160p" [ "2160p" ]) ];
+        };
         radarr.radarr.media_naming = lib.mkForce null;
         radarr.radarr-4k.media_naming = lib.mkForce null;
       };

@@ -21,6 +21,9 @@ let
   ports = map (name: cfg.nixflix.${name}.config.hostConfig.port) names;
   apps = map (app: app.name) cfg.nixflix.prowlarr.config.applications;
   categories = map (cat: cat.name) cfg.nixflix.usenetClients.sabnzbd.settings.categories;
+  sonarrProfile = name: builtins.head cfg.nixflix.recyclarr.config.sonarr.${name}.quality_profiles;
+  allowedQualities =
+    name: map (item: item.name) (builtins.filter (item: item.enabled) (sonarrProfile name).qualities);
 in
 assert
   ports == [
@@ -48,6 +51,22 @@ assert cfg.services.plex.enable && cfg.services.seerr.enable && !cfg.nixflix.jel
 assert builtins.elem "ro" cfg.fileSystems."/data".options;
 assert builtins.hasAttr "sonarr-4k" cfg.services.recyclarr.configuration.sonarr;
 assert builtins.hasAttr "radarr-4k" cfg.services.recyclarr.configuration.radarr;
+assert
+  allowedQualities "sonarr" == [
+    "Bluray-1080p"
+    "WEB 1080p"
+    "HDTV-1080p"
+    "Bluray-720p"
+    "WEB 720p"
+    "HDTV-720p"
+  ];
+assert
+  allowedQualities "sonarr-4k" == [
+    "Bluray-2160p"
+    "WEB 2160p"
+  ];
+assert (sonarrProfile "sonarr").upgrade.until_quality == "WEB 1080p";
+assert (sonarrProfile "sonarr-4k").upgrade.until_quality == "WEB 2160p";
 assert builtins.all (name: !(builtins.hasAttr "${name}-notifications" cfg.systemd.services)) names;
 assert cfg.nixflix.notif.extraNotifications == [ ];
 assert !builtins.hasAttr "notifiarr" cfg.virtualisation.oci-containers.containers;
