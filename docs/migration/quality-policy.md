@@ -5,9 +5,10 @@ H.265/HEVC, H.264/AVC, and other codecs. This applies to Sonarr HD and Radarr HD
 the 4K and SD tier designs below remain proposals. No library assignments or
 searches are changed, and the Recyclarr timer remains inactive.
 
-The live HD profiles retain their existing resolution/source ordering and quality
-rejections. Custom-format scores decide codec preference within those quality
-tiers. AV1 scores 3000, HEVC 2000, AVC 1000, and AV1 with an MP4 release-title
+Sonarr ranks Blu-ray above WEB at the same resolution for 720p and 1080p in
+Sonarr HD and for 2160p in Sonarr 4K. The existing WEB quality cutoffs still
+apply. Custom-format scores decide codec preference within each quality tier.
+AV1 scores 3000, HEVC 2000, AVC 1000, and AV1 with an MP4 release-title
 marker earns an additional 500. Existing positive secondary preferences are
 rescaled to a total below 500 so they cannot reverse that order or offset the
 existing -10000 rejection scores. The minimum score is 0 to retain fallbacks;
