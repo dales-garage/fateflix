@@ -136,10 +136,12 @@ download URLs and SHA-256 hashes.
 
 ## Automatic hook
 
-`update-packages.yml` runs supplemental discovery after a same-repository
-Renovate package or container PR is merged into `main`. The merged-event job
-checks out trusted `main`; it never executes the PR head. Closing an unmerged PR
-does not trigger discovery. Existing pre-merge artifact generation stays separate.
+`update-packages.yml` watches pushes to `main` that change package versions or
+container pins. A read-only job checks GitHub for a merged, same-repository
+Renovate PR with that exact merge commit. Only then does supplemental discovery
+run on trusted `main`. Closing an unmerged PR does not trigger discovery.
+The separate pre-merge job listens for CI requests on Renovate branches and
+checks the bot identity, open PR and current head before generating artifacts.
 
 Sunday's existing 12:30 UTC schedule and workflow dispatch run the same updater.
 Only an open same-repository supplemental PR targeting main defers discovery.

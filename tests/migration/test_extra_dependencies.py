@@ -353,16 +353,39 @@ class HookTests(unittest.TestCase):
             (ROOT / ".github/workflows/update-packages.yml").read_text(),
             Loader=yaml.BaseLoader,
         )
-        self.assertIn("closed", workflow["on"]["pull_request_target"]["types"])
-        job = workflow["jobs"]["extra-dependencies"]
-        self.assertIn("merged == true", job["if"])
-        self.assertIn("renovate[bot]", job["if"])
-        self.assertIn("head.repo.full_name == github.repository", job["if"])
+        triggers = workflow["on"]
+        self.assertNotIn("pull_request_target", triggers)
+        self.assertEqual(
+            triggers["workflow_run"],
+            {"workflows": ["CI"], "types": ["requested"], "branches": ["renovate/**"]},
+        )
+        self.assertEqual(triggers["push"]["branches"], ["main"])
+        self.assertCountEqual(
+            triggers["push"]["paths"],
+            [".github/package-versions.json", "hosts/nixflix/containers.json"],
+        )
+        jobs = workflow["jobs"]
+        router = jobs["route"]
+        self.assertIn("github.ref == 'refs/heads/main'", router["if"])
+        self.assertEqual(set(router["permissions"].values()), {"read"})
+        self.assertEqual(router["steps"][0]["with"]["persist-credentials"], "false")
+        generator = jobs["generate"]
+        self.assertEqual(generator["needs"], "route")
+        self.assertIn("github.event_name == 'workflow_run'", generator["if"])
+        self.assertIn("needs.route.outputs.target != ''", generator["if"])
+        self.assertEqual(generator["steps"][0]["with"]["persist-credentials"], "false")
+        step = next(s for s in generator["steps"] if s.get("id") == "generate")
+        self.assertEqual(step["env"]["PR_NUMBER"], "${{ needs.route.outputs.target }}")
+        for name in ("generate", "publish"):
+            self.assertEqual(jobs[name]["steps"][0]["with"]["ref"], "${{ github.sha }}")
+        job = jobs["extra-dependencies"]
+        self.assertEqual(job["needs"], "route")
+        self.assertIn("needs.route.outputs.target == 'supplemental'", job["if"])
         checkout = next(
             s for s in job["steps"] if s.get("uses", "").startswith("actions/checkout")
         )
         self.assertEqual(checkout["with"]["ref"], "main")
-        self.assertIn("action != 'closed'", workflow["jobs"]["generate"]["if"])
+        self.assertEqual(checkout["with"]["persist-credentials"], "false")
 
 
 if __name__ == "__main__":

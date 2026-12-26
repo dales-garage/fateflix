@@ -20,7 +20,7 @@
       "whisparr": "1fd1933355beb07b2d7715acffb2ec741e056d3a33f92c6ac44ba4a600221e4a"
     },
     "flakeInputs": {
-      "sha256": "8ef1e921bd5694ccbe12ccdd8cbf25861f686dea66238d80d3b11e280155877e"
+      "sha256": "4fb37a8c8fc9ce0a35808ac832f3f23dcc097ea6ee3e24bea6506e6d0800d6b5"
     },
     "nixpkgs": {
       "sha256": "03e5d10f5fac87744de427a4952664e6e3cc32a982c96f81319a8b9d73342635"
