@@ -14,6 +14,7 @@ STATE = Path("/var/lib/nixflix-gitops")
 CONFIG = Path("/etc/nixflix/operations.json")
 READY = Path("/var/lib/nixflix-migration/ready")
 BOOT = Path("/proc/sys/kernel/random/boot_id")
+SWITCH_LOCK = Path("/run/nixos/switch-to-configuration.lock")
 
 
 def read_json(path):
@@ -198,21 +199,38 @@ def nas_ready():
     return cached_probe()["nas"].get("accessible", False)
 
 
+def switching():
+    # NixOS keeps this file between activations. Probe the exclusive lock
+    # without waiting or holding a shared lock across any systemctl call.
+    try:
+        with SWITCH_LOCK.open("rb") as stream:
+            fcntl.flock(stream, fcntl.LOCK_SH | fcntl.LOCK_NB)
+    except FileNotFoundError:
+        return False
+    except BlockingIOError:
+        return True
+    return False
+
+
 def recover():
     cfg = read_json(CONFIG)
     with lock("recovery", blocking=False):
-        if held("all"):
+        # A switch stops changed services before reloading their definitions.
+        # Let the next timer tick retry instead of starting the old binaries.
+        if held("all") or switching():
             return
         # Mount and app reconciliation are independent. Never wait on SMB here.
         systemctl("start", "--no-block", cfg.get("mountUnit", "data.mount"))
         systemctl("start", "--no-block", "nixflix-capacity-probe.service")
-        if not nas_ready():
+        if not nas_ready() or switching():
             return
         systemctl("reset-failed", "nixflix-nas-ready.service")
         systemctl("start", "--no-block", "nixflix-nas-ready.service")
         for name in cfg["services"]:
             if (READY / name).exists() and not held(name):
                 if not systemctl("is-active", "--quiet", name + ".service"):
+                    if switching():
+                        return
                     systemctl("reset-failed", name + ".service")
                     systemctl("start", "--no-block", name + ".service")
 

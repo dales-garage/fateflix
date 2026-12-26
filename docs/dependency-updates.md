@@ -47,9 +47,15 @@ The same workflow runs `scripts/media_images.py` with Skopeo for registry
 metadata. The manifest records a release tag and digest. Quadlet receives
 the digest reference. CI checks the allowed repository and release track,
 compares changed pins to their Linux amd64 releases and rejects downgrades.
-The SeerrNG pilot gets only an image drop-in on production. Its original
+The SeerrNG pilot gets an image drop-in on production. Its original
 local Quadlet supplies the port, state volume and startup policy. Hosts
-without that unit never start a pilot.
+without that unit never start a pilot. After systemd reloads the Quadlet,
+`nixflix-seerrng-image` compares its running image with the pin. Only an
+active pilot on a different image gets a restart.
+
+The NAS recovery timer checks the NixOS switch lock before starting
+services. During activation the timer defers to its next tick so it cannot
+restart a stopped service using the previous generation's definition.
 
 The database tracks allow PostgreSQL 18 on Alpine 3.24 for Ryot, Redis
 8.12 on Alpine 3.23 for Tracearr, and PostgreSQL 18 with TimescaleDB
