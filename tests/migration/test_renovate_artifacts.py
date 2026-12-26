@@ -31,26 +31,32 @@ class ArtifactTests(unittest.TestCase):
     def test_unchanged_inputs_do_not_run_updaters(self):
         self.assertEqual(artifacts.commands(self.baseline(), self.baseline()), [])
 
-    def test_media_group_uses_exact_version_and_refreshes_only_media_artifacts(self):
+    def test_media_group_uses_exact_version_and_leaves_catalog_to_supplemental(self):
         old, new = self.baseline(), self.baseline()
         new["packages"]["Maintainerr/Maintainerr"] = "3.32.0"
         self.assertEqual(
             artifacts.commands(old, new),
             [
                 ["bash", "pkgs/maintainerr/update.sh", "3.32.0"],
-                [
-                    "bash",
-                    "integrations/nixflix/plugins/jellyfin/update.sh",
-                    "--manifest-only",
-                ],
             ],
         )
+
+    def test_independent_update_owners_can_merge_fingerprints(self):
+        before = self.baseline()
+        old = artifacts.fingerprint(before)
+        before["containers"]["tracearr"] = "new"
+        before["nixpkgs"]["rev"] = "new"
+        current = artifacts.fingerprint(before)
+        self.assertEqual(old["packages"], current["packages"])
+        self.assertEqual(old["containers"]["stash"], current["containers"]["stash"])
+        self.assertIn("tracearr", current["containers"])
+        self.assertNotEqual(old["nixpkgs"], current["nixpkgs"])
 
     def test_major_upgrade_does_not_bundle_unrelated_plugin_refresh(self):
         old, new = self.baseline(), self.baseline()
         new["packages"]["Notifiarr/notifiarr"] = "1.0.0"
         self.assertEqual(
-            artifacts.commands(old, new, grouped_media=False),
+            artifacts.commands(old, new),
             [
                 ["python3", "pkgs/notifiarr/update.py", "1.0.0"],
             ],
@@ -60,7 +66,7 @@ class ArtifactTests(unittest.TestCase):
         old, new = self.baseline(), self.baseline()
         new["packages"]["Whisparr/Whisparr"] = "2.2.1-release.240"
         self.assertEqual(
-            artifacts.commands(old, new, grouped_media=False),
+            artifacts.commands(old, new),
             [["python3", "pkgs/whisparr/update.py", "2.2.1-release.240"]],
         )
         for invalid in [

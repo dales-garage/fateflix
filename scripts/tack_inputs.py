@@ -72,7 +72,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=("check", "update"))
     parser.add_argument("names", nargs="*")
-    parser.add_argument("--batch", choices=("system", "nixflix"))
+    parser.add_argument("--batch", choices=("all", "system", "nixflix", "images"))
     args = parser.parse_args()
     pins = tomllib.loads(PINS.read_text())["inputs"]
     flake = json.loads(FLAKE.read_text())
@@ -86,24 +86,25 @@ def main():
         parser.error("unknown input")
     if subprocess.check_output(["git", "status", "--porcelain"]):
         parser.error("run the update in a clean checkout")
+    selected = selection(args.batch, args.names)
+    if args.batch in ("all", "images"):
+        subprocess.run(["python3", "scripts/media_images.py", "refresh"], check=True)
     # Tack can scaffold a resolver. Only lock data belongs in this flake.
     with tempfile.TemporaryDirectory() as tmp:
         directory = Path(tmp)
         (directory / ".tack").mkdir()
         for path in (PINS, LOCK):
             shutil.copyfile(path, directory / path)
-        subprocess.run(
-            ["tack", "update", *selection(args.batch, args.names)],
-            cwd=directory,
-            check=True,
-        )
+        if args.batch != "images":
+            subprocess.run(["tack", "update", *selected], cwd=directory, check=True)
         candidate = (directory / LOCK).read_text()
         projected = project(flake, pins, json.loads(candidate))
-    if projected == flake:
-        print("All selected input revisions are current")
+    if projected != flake:
+        LOCK.write_text(candidate)
+        FLAKE.write_text(json.dumps(projected, indent=2) + "\n")
+    elif not subprocess.check_output(["git", "status", "--porcelain"]):
+        print("All selected inputs and images are current")
         return
-    LOCK.write_text(candidate)
-    FLAKE.write_text(json.dumps(projected, indent=2) + "\n")
     subprocess.run(
         ["python3", "scripts/renovate-artifacts.py", "refresh", "--base", "HEAD"],
         check=True,

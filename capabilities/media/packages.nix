@@ -13,11 +13,9 @@ let
     inherit (pkgs.stdenv.hostPlatform) system;
     config = (import ../../lib/package-policy.nix { inherit lib; }).nixpkgsConfig fateflixPackagePolicy;
   };
+  channel = import inputs.nixpkgs packageOptions;
   media = import inputs.nixpkgs-media packageOptions;
-  arr = import ../../lib/arr-packages.nix {
-    inherit pkgs media;
-    channel = import inputs.nixpkgs packageOptions;
-  };
+  arr = import ../../lib/arr-packages.nix { inherit pkgs media channel; };
 in
 {
   options.fateflix.media.whisparrEros = lib.mkOption {
@@ -35,11 +33,19 @@ in
       radarr.package = arr.radarr;
       radarr-4k.package = arr.radarr;
       lidarr.package = arr.lidarr;
+      # NixFlix owns sabnzbd.service. The media recipe includes a backport
+      # missing from the channel's 5.2.0 build (GHSA-xjqv-pjjv-q6xg).
+      usenetClients.sabnzbd.package = media.sabnzbd;
     };
     boot.kernelPackages = media.linuxPackages_6_18;
+    # The NixOS Komga module runs pkgs.komga directly and has no package option.
+    # Use the cached channel release while retaining the module's entire unit.
+    nixpkgs.overlays = [ (_final: _prev: { inherit (channel) komga; }) ];
     services = {
       autobrr.package = media.autobrr;
-      sabnzbd.package = media.sabnzbd;
+      kavita.package = channel.kavita;
+      homepage-dashboard.package = channel.homepage-dashboard;
+      recyclarr.package = channel.recyclarr;
       # Bazarr 1.6.2 explicitly supports Python through 3.13, while this package
       # set defaults to 3.14. Track current patches of the supported interpreter.
       bazarr.package = media.bazarr.override { python3Packages = media.python313Packages; };

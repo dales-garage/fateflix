@@ -80,19 +80,21 @@ jobs:
   extra-dependencies:
     timeout-minutes: 45
     if: >-
-      github.repository == 'dales-garage/fateflix' && (github.event_name != 'pull_request_target' || (github.event.action == 'closed' && github.event.pull_request.merged == true && github.event.pull_request.user.login == 'renovate[bot]' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.event.pull_request.head.ref, 'renovate/') && github.event.pull_request.base.ref == 'main'))
+      github.repository == 'dales-garage/fateflix' && ((github.event_name != 'pull_request_target' && github.ref == 'refs/heads/main') || (github.event.action == 'closed' && github.event.pull_request.merged == true && github.event.pull_request.user.login == 'renovate[bot]' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.event.pull_request.head.ref, 'renovate/') && github.event.pull_request.base.ref == 'main'))
     concurrency:
       group: supplemental-dependency-updates
       cancel-in-progress: false
     runs-on: ubuntu-latest
     permissions:
-      contents: write
-      pull-requests: write
-      actions: write
+      contents: read
+      pull-requests: read
+    outputs:
+      changed: ${{ steps.discovery.outputs.changed }}
     steps:
       - uses: actions/checkout@v7
         with:
           ref: main
+          persist-credentials: false
           fetch-depth: 0
       - uses: DeterminateSystems/determinate-nix-action@v3.25.0
         with:
@@ -104,7 +106,8 @@ jobs:
           if [ -n "$PLEX_PASS_TOKEN" ]; then
             python3 scripts/update-plex-pass.py --dry-run > "$RUNNER_TEMP/plex-pass.json"
           fi
-      - name: Audit and refresh dependencies outside Renovate when the queue is empty
+      - name: Prepare supplemental updates from trusted main
+        id: discovery
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -112,4 +115,37 @@ jobs:
           if [ -s "$RUNNER_TEMP/plex-pass.json" ]; then
             args+=(--plex-pass-pin "$RUNNER_TEMP/plex-pass.json")
           fi
-          python3 scripts/update-pr.py extra-dependencies "${args[@]}"
+          python3 scripts/update-pr.py extra-dependencies --prepare "$RUNNER_TEMP/supplemental.json" "${args[@]}"
+          if [ -s "$RUNNER_TEMP/supplemental.json" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/upload-artifact@v7
+        if: steps.discovery.outputs.changed == 'true'
+        with:
+          name: supplemental-updates
+          path: ${{ runner.temp }}/supplemental.json
+          retention-days: 1
+  publish-supplemental:
+    needs: extra-dependencies
+    if: needs.extra-dependencies.outputs.changed == 'true'
+    concurrency:
+      group: supplemental-publication
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - uses: actions/download-artifact@v8
+        with:
+          name: supplemental-updates
+          path: ${{ runner.temp }}/supplemental
+      - name: Validate prepared data and dispatch CI on the proposed branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/update-pr.py extra-dependencies --publish "$RUNNER_TEMP/supplemental/supplemental.json"

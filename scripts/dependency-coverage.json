@@ -21,12 +21,13 @@
     "bazarr-4k": "retired-container",
     "audiobookshelf": "retired-container",
     "tautulli": "retired-container",
-    "kometa": "manual-compatibility",
-    "tracearr": "manual-compatibility",
-    "tracearr-db": "manual-compatibility",
-    "tracearr-redis": "manual-compatibility",
-    "ryot": "manual-compatibility",
-    "ryot-db": "manual-compatibility"
+    "kometa": "tack-images",
+    "tracearr": "tack-images",
+    "tracearr-db": "tack-images",
+    "tracearr-redis": "tack-images",
+    "ryot": "tack-images",
+    "ryot-db": "tack-images",
+    "seerrng-pilot": "tack-images"
   },
   "manualInputs": {
     "trash-guides": "Media policy requires a deliberate migration, not a package upgrade.",

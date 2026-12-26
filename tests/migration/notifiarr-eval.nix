@@ -8,6 +8,8 @@ let
   client = cfg.nixflix.notifiarr;
   unit = cfg.systemd.services.notifiarr;
   quadlets = cfg.virtualisation.quadlet.containers;
+  pilot = "containers/systemd/seerrng-pilot.container.d/90-image.conf";
+  pilotImage = builtins.head cfg.systemd.services.seerrng-pilot.restartTriggers;
   addOns = [
     "kavita"
     "komga"
@@ -96,6 +98,11 @@ assert !(staging.config.virtualisation.quadlet.containers ? podman-kometa);
 assert !(staging.config.virtualisation.quadlet.containers ? podman-tracearr);
 assert !(staging.config.virtualisation.quadlet.containers ? podman-tracearr-alerts);
 assert !(staging.config.virtualisation.quadlet.containers ? podman-ryot);
+assert !(staging.config.environment.etc ? ${pilot});
+assert cfg.systemd.services.seerrng-pilot.overrideStrategy == "asDropin";
+assert cfg.systemd.services.seerrng-pilot.wantedBy == [ ];
+assert builtins.match "ghcr[.]io/snapetech-org/seerrng@sha256:[a-f0-9]{64}" pilotImage != null;
+assert cfg.environment.etc.${pilot}.text == "[Container]\nImage=${pilotImage}\n";
 assert quadlets.podman-tracearr.containerConfig.PublishPort == [ "127.0.0.1:3100:3000" ];
 assert quadlets.podman-ryot.containerConfig.PublishPort == [ "127.0.0.1:8001:8000" ];
 assert !(quadlets.podman-tracearr-db.containerConfig ? PublishPort);

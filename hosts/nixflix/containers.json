@@ -8,11 +8,12 @@
   "shelfarr": "ghcr.io/pedro-revez-silva/shelfarr:2026.12.14.1@sha256:ba29abde6743650dfc9b997a5a5a4812291bc4b1ac5ba3643d820c3244bf91d1",
   "stash": "stashapp/stash@sha256:5854e218b207d39bfd335d55808ef72d1a66aff9df8ea4c55d366aa5a4fb9be8",
   "audiobookshelf": "ghcr.io/advplyr/audiobookshelf@sha256:e23adb24848d99d19cd1e251aee4e1e12ed4f5effc8ccb21754b062b6a06cf66",
-  "kometa": "docker.io/kometateam/kometa@sha256:864cec57d099c71a26a5a5ce2784d34d9b53874c91269c3a12df3949eab96562",
-  "tracearr": "ghcr.io/connorgallopo/tracearr@sha256:37ddcc5b27d7be361148f9968d67f032d09d98fab7f6553a723c9889f6c69194",
-  "tracearr-db": "docker.io/timescale/timescaledb-ha@sha256:26a7598a17939878a388864a8faea56f4b90558163b28cfa0e73600091689c82",
-  "tracearr-redis": "docker.io/library/redis@sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483",
-  "ryot": "ghcr.io/ignisda/ryot@sha256:2556d076a03960d2b09d339065479e6ef1e8d9e04c8aa6977370a682ca6870d3",
-  "ryot-db": "docker.io/library/postgres@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71",
-  "tautulli": "lscr.io/linuxserver/tautulli@sha256:4d764be0f66532f6820a82aa365e530414f50f462410ce0949edd3fc22ccb9d5"
+  "kometa": "docker.io/kometateam/kometa:v2.5.5@sha256:864cec57d099c71a26a5a5ce2784d34d9b53874c91269c3a12df3949eab96562",
+  "tracearr": "ghcr.io/connorgallopo/tracearr:3.4.0@sha256:e40dd4576ff3278f8b2d134a7587745ecabce5d934780b5edb507da2dc47acea",
+  "tracearr-db": "docker.io/timescale/timescaledb-ha:pg18.4-ts2.29.1@sha256:26a7598a17939878a388864a8faea56f4b90558163b28cfa0e73600091689c82",
+  "tracearr-redis": "docker.io/library/redis:8.12.2-alpine3.23@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2",
+  "ryot": "ghcr.io/ignisda/ryot:v10.7.2@sha256:bcca45573ddd67e236b4910a8e8bbfc652198d03a209779b0d148cdd972146d4",
+  "ryot-db": "docker.io/library/postgres:18.7-alpine3.24@sha256:35e905948140421ac0f2eb620a4c387d3d9de12d20e6654f14917dbd2851e0df",
+  "tautulli": "lscr.io/linuxserver/tautulli@sha256:4d764be0f66532f6820a82aa365e530414f50f462410ce0949edd3fc22ccb9d5",
+  "seerrng-pilot": "ghcr.io/snapetech-org/seerrng:v3.72.77@sha256:6955884442605190317ee0986014781c94bef346f4353c0daeb44fb252502892"
 }

@@ -87,6 +87,31 @@ assert
   cfg.systemd.services.fateflix-download-policy.serviceConfig.ReadOnlyPaths
   == [ "-/var/lib/prowlarr/prowlarr.db" ];
 assert !(staging.config.systemd.services ? fateflix-download-policy);
+# Exercise the executables selected by the running units in both roles.
+assert builtins.all (
+  role:
+  let
+    downloader = role.nixflix.usenetClients.sabnzbd.package;
+    profiles = role.services.recyclarr.package;
+  in
+  pkgs.lib.versionAtLeast downloader.version "5.2.0"
+  && pkgs.lib.hasPrefix "${pkgs.lib.getExe downloader} -f " role.systemd.services.sabnzbd.serviceConfig.ExecStart
+  && profiles.version == pkgs.recyclarr.version
+  && pkgs.lib.hasPrefix "${pkgs.lib.getExe profiles} sync " role.systemd.services.recyclarr.serviceConfig.ExecStart
+) roles;
+assert host.pkgs.komga.version == pkgs.komga.version;
+assert cfg.systemd.services.komga.serviceConfig.ExecStart == pkgs.lib.getExe host.pkgs.komga;
+assert builtins.all
+  (
+    name:
+    cfg.services.${name}.package.version == pkgs.${name}.version
+    &&
+      cfg.systemd.services.${name}.serviceConfig.ExecStart == pkgs.lib.getExe cfg.services.${name}.package
+  )
+  [
+    "kavita"
+    "homepage-dashboard"
+  ];
 assert sab.download_free == "500G" && sab.complete_free == "500G";
 assert sab.fulldisk_autoresume == 0;
 assert

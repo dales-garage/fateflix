@@ -1,4 +1,4 @@
-# Dependencies beyond Renovate
+# Dependency updates
 
 ## Nix inputs
 
@@ -11,26 +11,50 @@ In a clean checkout, run the updater with the repository's pinned Tack.
 
 ```console
 python3 scripts/tack_inputs.py check
-nix shell --inputs-from . nixpkgs#tack --command python3 scripts/tack_inputs.py update
+nix shell --inputs-from . nixpkgs#tack nixpkgs#skopeo --command python3 scripts/tack_inputs.py update --batch all
 git diff
 ```
 
-Append pin names to update only selected inputs. The wrapper runs Tack
+Replace `--batch all` with pin names to update selected Nix inputs. The wrapper runs Tack
 in isolation, copies revision data into the existing flake graph, refreshes
 derived artifacts and verifies Nix can read the result without changing it.
 If regeneration fails, keep the change out of production until both locks,
 generated files and CI agree. Changing a source or channel also requires
 updating the flake declarations and the corresponding Tack declaration.
 
-The **Update Nix inputs with Tack** workflow runs Sunday at 11:15 UTC
-for `--batch system` and 11:45 UTC for `--batch nixflix`. The two batches
-cover all pins. Upstream NixFlix has a separate PR because its source patches
-can require manual rebasing. The workflow also supports dispatch from main.
-It skips a batch that already has an open PR. A read-only job
-resolves inputs, then a separate publisher limits the patch to both locks,
-the artifact fingerprint and generated Caddy and Navidrome files. It opens
-a review PR and dispatches CI. Renovate's Nix manager and lock maintenance
-are disabled.
+The **Update Nix inputs and media images with Tack** workflow runs on Sunday
+at 11:15 UTC. One PR combines NixFlix, the other moving Nix inputs, media
+images and regenerated artifacts so simultaneous jobs cannot compete over
+the same locks. Run it from main with `system`, `nixflix` or `images` to
+isolate a failing upstream patch or registry. Resolve any pending Tack PR
+first. Discovery has read-only permissions. A separate publisher checks
+the base and the file allowlist before dispatching full CI on the new branch.
+
+### Native package selection
+
+SABnzbd runs the package selected by `nixflix.usenetClients.sabnzbd.package`
+from the media input. Komga, Kavita, Homepage and Recyclarr follow the
+unstable channel through Tack. Sonarr follows the host channel. CI evaluates
+the effective packages and checks service commands in the host configurations.
+The weekly run summary compares 15 selected versions against stable GitHub
+releases. A gap can mean Nixpkgs still needs to package a release. Review
+missing feed data separately. Whisparr Eros follows its Nixpkgs package
+and Plex Pass uses the authenticated feed below.
+
+### Image updates
+
+The same workflow runs `scripts/media_images.py` with Skopeo for registry
+metadata. The manifest records a release tag and digest. Quadlet receives
+the digest reference. CI checks the allowed repository and release track,
+compares changed pins to their Linux amd64 releases and rejects downgrades.
+The SeerrNG pilot gets only an image drop-in on production. Its original
+local Quadlet supplies the port, state volume and startup policy. Hosts
+without that unit never start a pilot.
+
+The database tracks allow PostgreSQL 18 on Alpine 3.24 for Ryot, Redis
+8.12 on Alpine 3.23 for Tracearr, and PostgreSQL 18 with TimescaleDB
+2.29.1. Changes to those tracks require an explicit compatibility review
+and a backup before any migration.
 
 ## Supplemental updates
 
@@ -63,7 +87,8 @@ CI rejects newly discovered literal pins or manifest entries without ownership.
 | Native services, kernel patches, Python/Node libraries, build and documentation tools | Tack refreshes the three Nixpkgs locks. Host release channel, kernel series and interpreter compatibility remain reviewed choices |
 | Plex Media Server | The supplemental updater verifies both Linux pins from the authenticated Plex Pass feed |
 | Notifiarr, Maintainerr, Whisparr v2, Caddy replace-response | Renovate discovers versions/commits; the trusted artifact helper generates source and dependency hashes |
-| Mylar3 and Stash | Renovate discovers container digests in `hosts/nixflix/containers.json` |
+| Kometa, Tracearr, Ryot, SeerrNG pilot and their three data services | Stable registry tags and digests via Skopeo in the Tack workflow |
+| Mylar3, Shelfarr and Stash | Renovate discovers container digests in `hosts/nixflix/containers.json` |
 | Apprise | Supplemental refresh resolves `docker.io/caronc/apprise:latest`, requires Linux amd64 and pins the registry's top-level digest |
 | Jellyfin plugin catalog | Supplemental refresh uses the existing ABI-aware source aggregator and verified download hashes |
 | Navidrome generated plugin options | Existing artifact helper regenerates from the selected Nixpkgs plugin bundles when that lock changes |
@@ -111,11 +136,10 @@ checks out trusted `main`; it never executes the PR head. Closing an unmerged PR
 does not trigger discovery. Existing pre-merge artifact generation stays separate.
 
 Sunday's existing 12:30 UTC schedule and workflow dispatch run the same updater.
-It yields while any Renovate or automated update PR is open. Deferred work is
-retried by a later scheduled/manual run. Concurrent supplemental jobs serialize.
-When changes exist, the publisher opens `automated/extra-dependencies` and
-explicitly dispatches CI. It does not merge the PR or write to `main`; Comin
-continues to deploy only reviewed merges.
+Only an open same-repository supplemental PR targeting main defers discovery.
+Closed branches can be retained. The publisher rechecks main and validates
+the allowed data before opening a fresh `automated/extra-dependencies-<run>-<attempt>`
+branch and dispatching full CI. Comin deploys only reviewed merges.
 
 Discovery runs in a temporary detached Git worktree. Registry, platform,
 manifest, hash or artifact-validation failures prevent any files being copied

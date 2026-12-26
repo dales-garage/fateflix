@@ -1,19 +1,24 @@
-name: Update Nix inputs with Tack
+name: Update Nix inputs and media images with Tack
 on:
   workflow_dispatch:
     inputs:
       batch:
         description: Input set to refresh
         type: choice
-        default: system
+        default: all
         options:
+          - all
           - system
           - nixflix
+          - images
   schedule:
     - cron: '15 11 * * 0'
-    - cron: '45 11 * * 0'
 env:
-  TACK_BATCH: ${{ inputs.batch || (github.event.schedule == '45 11 * * 0' && 'nixflix' || 'system') }}
+  TACK_BATCH: ${{ inputs.batch || 'all' }}
+  NIX_CONFIG: |
+    eval-cores = 1
+    max-jobs = 1
+    cores = 2
 permissions:
   contents: read
 concurrency:
@@ -38,19 +43,30 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          count=$(gh pr list --state open --limit 100 --json headRefName | jq --arg prefix "automated/tack-$TACK_BATCH-" '[.[] | select(.headRefName | startswith($prefix))] | length')
+          set -euo pipefail
+          count=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=open&base=main&per_page=100" --jq '.[] | select(.head.repo.full_name == .base.repo.full_name and (.head.ref | startswith("automated/tack-"))) | .number' | wc -l)
           echo "count=$count" >> "$GITHUB_OUTPUT"
+          if [ "$count" -gt 0 ]; then echo "A Tack update is already open." >> "$GITHUB_STEP_SUMMARY"; fi
       - uses: DeterminateSystems/determinate-nix-action@v3.25.0
         if: steps.pending.outputs.count == '0'
         with:
           kvm: false
       - name: Resolve inputs and regenerate affected hashes and plugins
         if: steps.pending.outputs.count == '0'
-        run: nix shell --inputs-from . nixpkgs#tack --command python3 scripts/tack_inputs.py update --batch "$TACK_BATCH"
+        run: nix shell --inputs-from . nixpkgs#tack nixpkgs#skopeo --command python3 scripts/tack_inputs.py update --batch "$TACK_BATCH"
+      - name: Compare selected native packages with upstream releases
+        if: steps.pending.outputs.count == '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/media_versions.py >> "$GITHUB_STEP_SUMMARY"
       - name: Collect only lock data and generated artifacts
+        if: steps.pending.outputs.count == '0'
         id: diff
         run: |
-          git add -A -- .tack/pins.lock.json flake.lock .github/update-artifacts.json integrations/nixflix/compatibility/caddy/default.nix integrations/nixflix/plugins/navidrome/gen
+          python3 scripts/tack_inputs.py check
+          python3 scripts/renovate-artifacts.py check
+          python3 scripts/media_images.py publish --base HEAD
+          git add -A -- .tack/pins.lock.json flake.lock hosts/nixflix/containers.json .github/update-artifacts.json integrations/nixflix/compatibility/caddy/default.nix integrations/nixflix/plugins/navidrome/gen
           git diff --exit-code
           test -z "$(git ls-files --others --exclude-standard)"
           if ! git diff --cached --quiet; then
@@ -87,11 +103,14 @@ jobs:
           git diff --cached --no-renames --name-only -z | python3 -c '
           import re, sys
           for path in sys.stdin.buffer.read().split(b"\0")[:-1]:
-              if not re.fullmatch(rb"(?:\.tack/pins\.lock\.json|flake\.lock|\.github/update-artifacts\.json|integrations/nixflix/compatibility/caddy/default\.nix|integrations/nixflix/plugins/navidrome/gen/[\w.-]+-plugin\.nix)", path):
+              if not re.fullmatch(rb"(?:\.tack/pins\.lock\.json|flake\.lock|hosts/nixflix/containers\.json|\.github/update-artifacts\.json|integrations/nixflix/compatibility/caddy/default\.nix|integrations/nixflix/plugins/navidrome/gen/[\w.-]+-plugin\.nix)", path):
                   raise SystemExit("Unexpected update path")'
-          branch="automated/tack-$TACK_BATCH-$GITHUB_RUN_ID"
+          python3 scripts/media_images.py publish --base HEAD
+          python3 scripts/tack_inputs.py check
+          python3 scripts/renovate-artifacts.py check
+          branch="automated/tack-$TACK_BATCH-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           git switch -c "$branch"
           git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Refresh Nix inputs with Tack'
           git push origin "HEAD:refs/heads/$branch"
-          gh pr create --base main --head "$branch" --title "Refresh $TACK_BATCH inputs with Tack" --body 'Review input revisions and regenerated hashes. Comin deploys after merge.'
-          gh workflow run ci.yml --ref "$branch"
+          gh pr create --base main --head "$branch" --title "Refresh $TACK_BATCH dependencies with Tack" --body "Review input revisions, image digests and generated hashes. [Native app versions]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID). Comin deploys after merge."
+          gh workflow run ci.yml --ref "$branch" -f full=true

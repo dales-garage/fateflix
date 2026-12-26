@@ -10,7 +10,15 @@ let
   cfg = config.fateflix.mediaApps;
   production = config.fateflix.host.role == "production";
   local = builtins.fromJSON (builtins.readFile ../../hosts/nixflix/local-services.json);
-  images = builtins.fromJSON (builtins.readFile ../../hosts/nixflix/containers.json);
+  # Keep release tags for reviewers. Podman runs the immutable reference only.
+  pins = builtins.fromJSON (builtins.readFile ../../hosts/nixflix/containers.json);
+  images = lib.mapAttrs (
+    _: pin:
+    let
+      parts = builtins.match "([^:]+):[^@]+(@sha256:[a-f0-9]{64})" pin;
+    in
+    builtins.concatStringsSep "" parts
+  ) pins;
   ports = local.services;
   zone = "America/Chicago";
   secretState = "/var/lib/nixflix-media-app-secrets";
@@ -113,6 +121,19 @@ in
     };
 
   config = lib.mkMerge [
+    (lib.mkIf production {
+      # The local Quadlet owns the optional pilot's mounts, port and startup.
+      # Without its base file these drop-ins do not create a new service.
+      environment.etc."containers/systemd/seerrng-pilot.container.d/90-image.conf".text = ''
+        [Container]
+        Image=${images.seerrng-pilot}
+      '';
+      systemd.services.seerrng-pilot = {
+        overrideStrategy = "asDropin";
+        restartTriggers = [ images.seerrng-pilot ];
+      };
+    })
+
     (lib.mkIf cfg.kavita.enable {
       services.kavita = {
         enable = true;
