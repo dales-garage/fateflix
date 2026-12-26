@@ -27,7 +27,10 @@ class TackInputsTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.project()
 
-    def test_weekly_batches_separate_the_patched_source(self):
+    def test_weekly_run_covers_every_pin_and_manual_batches_can_isolate_the_patched_source(
+        self,
+    ):
+        self.assertEqual(tack.selection("all", []), [])
         self.assertEqual(tack.selection("system", []), ["--exclude=nixflix"])
         self.assertEqual(tack.selection("nixflix", []), ["nixflix"])
         self.assertEqual(tack.selection(None, []), [])

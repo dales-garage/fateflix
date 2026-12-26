@@ -7,7 +7,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
-import sys
+import uuid
 import tempfile
 
 UPDATERS = {
@@ -89,81 +89,119 @@ def formatted_changes(patterns):
     return changed
 
 
+def pending(repository, prefix):
+    # The old publisher reused the unsuffixed branch. Closed branches are
+    # history, and unrelated active updates must not block weekly discovery.
+    heads = run(
+        "gh",
+        "api",
+        "--paginate",
+        f"repos/{repository}/pulls?state=open&base=main&per_page=100",
+        "--jq",
+        ".[] | select(.head.repo.full_name == .base.repo.full_name) | .head.ref",
+        capture=True,
+    ).stdout.splitlines()
+    return any(head == prefix or head.startswith(prefix + "-") for head in heads)
+
+
+def branch_name(prefix):
+    run_id = os.environ.get("GITHUB_RUN_ID") or uuid.uuid4().hex
+    return f"{prefix}-{run_id}-{os.environ.get('GITHUB_RUN_ATTEMPT', '1')}"
+
+
+def apply_supplemental(payload, base, root):
+    import extra_dependencies as extra
+
+    if payload["base"] != base:
+        raise RuntimeError("main changed during discovery; rerun on current main")
+    files = payload["files"]
+    if not files or not set(files) <= set(extra.OUTPUTS):
+        raise ValueError("Unexpected supplemental files")
+    # Treat downloaded data as untrusted. Preserve the reviewed Nix source,
+    # allowing only Apprise's digest to change. Recheck both JSON formats.
+    policy = json.loads((root / extra.POLICY).read_text())
+    originals = {name: (root / name).read_bytes() for name in files}
+    with tempfile.TemporaryDirectory() as temporary:
+        scratch = Path(temporary)
+        for name, content in files.items():
+            path = scratch / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(content)
+        if extra.CATALOG in files:
+            catalog = json.loads(files[extra.CATALOG])
+            if (
+                extra.merge_catalog(json.loads(originals[extra.CATALOG]), catalog)
+                != catalog
+            ):
+                raise ValueError("Supplemental catalog dropped verified versions")
+        if extra.PLEX_PASS_PIN in files:
+            pin = scratch / extra.PLEX_PASS_PIN
+            candidate = scratch / "candidate.json"
+            pin.rename(candidate)
+            pin.write_bytes(originals[extra.PLEX_PASS_PIN])
+            extra.stage_plex_pass(scratch, candidate)
+        for image in policy["supplementalImages"]:
+            if image["path"] in files:
+                extra.validate_image_edits(
+                    root, scratch, {"supplementalImages": [image]}
+                )
+        extra.publish_files(root, scratch, originals, sorted(files))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("kind", choices=list(UPDATERS))
     parser.add_argument("--plex-pass-pin", type=Path)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--prepare", type=Path)
+    mode.add_argument("--publish", type=Path)
     args = parser.parse_args()
-    if args.plex_pass_pin is not None and args.kind != "extra-dependencies":
-        parser.error("--plex-pass-pin requires the extra-dependencies updater")
+    if (
+        args.prepare or args.publish or args.plex_pass_pin
+    ) and args.kind != "extra-dependencies":
+        parser.error("Only supplemental updates accept prepared files")
+    if args.publish and args.plex_pass_pin:
+        parser.error("Plex discovery belongs in the read-only job")
     repository = os.environ["GITHUB_REPOSITORY"]
     if repository != "dales-garage/fateflix":
         parser.error("This publisher is scoped to dales-garage/fateflix")
-    if args.kind in {"jellyfin-plugins", "extra-dependencies"}:
-        # Supplemental discovery yields to Renovate instead of creating a second
-        # update backlog. Scheduled/manual runs retry a deferred post-merge hook.
-        # Yield to Renovate instead of opening a second update backlog.
-        pending = json.loads(
-            run(
-                "gh",
-                "pr",
-                "list",
-                "--repo",
-                repository,
-                "--state",
-                "open",
-                "--json",
-                "headRefName",
-                "--limit",
-                "100",
-                capture=True,
-            ).stdout
-        )
-        if any(
-            p["headRefName"].startswith(("renovate/", "automated/")) for p in pending
-        ):
-            print("Another update PR is open; defer supplemental discovery.")
-            return
-    branch = "automated/" + (
+    prefix = "automated/" + (
         "media-applications" if args.kind == "jellyfin-plugins" else args.kind
     )
-    existing = json.loads(
-        run(
-            "gh",
-            "pr",
-            "list",
-            "--repo",
-            repository,
-            "--base",
-            "main",
-            "--head",
-            branch,
-            "--state",
-            "open",
-            "--json",
-            "number",
-            capture=True,
-        ).stdout
-    )
-    if existing:
-        print("An update PR is already open; review it before generating another.")
+    if pending(repository, prefix):
+        print("An update PR is already open for this updater.")
         return
-    if (
-        run(
-            "git",
-            "ls-remote",
-            "--exit-code",
-            "--heads",
-            "origin",
-            branch,
-            capture=True,
-            check=False,
-        ).returncode
-        == 0
-    ):
-        raise RuntimeError(
-            "Closed update branch still exists; delete it after review before rerunning"
-        )
+    if changed_files():
+        raise RuntimeError("A clean checkout of main is required")
+    base = run("git", "rev-parse", "HEAD", capture=True).stdout.strip()
+    command, patterns = UPDATERS[args.kind]
+    if args.publish:
+        apply_supplemental(json.loads(args.publish.read_text()), base, Path.cwd())
+        changed = changed_files()
+        if not allowed_changes(changed, patterns):
+            raise RuntimeError("Unexpected publisher changes")
+    else:
+        if args.plex_pass_pin is not None:
+            command = [*command, "--plex-pass-pin", str(args.plex_pass_pin.resolve())]
+        if args.prepare:
+            os.environ.pop("GH_TOKEN", None)
+        run("nix", "develop", "--command", *command)
+        changed = formatted_changes(patterns)
+        if args.prepare:
+            if changed:
+                files = {name: Path(name).read_text() for name in changed}
+                args.prepare.write_text(json.dumps({"base": base, "files": files}))
+            return
+    if not changed:
+        print("Already current; no PR needed.")
+        return
+    current = run(
+        "git", "ls-remote", "--exit-code", "origin", "refs/heads/main", capture=True
+    )
+    if current.stdout.split()[0] != base:
+        raise RuntimeError("main advanced before publication")
+    branch = branch_name(prefix)
+    run("git", "switch", "-c", branch)
     run("git", "config", "user.name", "github-actions[bot]")
     run(
         "git",
@@ -171,16 +209,6 @@ def main():
         "user.email",
         "41898282+github-actions[bot]@users.noreply.github.com",
     )
-    run("git", "fetch", "origin", "main")
-    run("git", "checkout", "-b", branch, "origin/main")
-    command, patterns = UPDATERS[args.kind]
-    if args.plex_pass_pin is not None:
-        command = [*command, "--plex-pass-pin", str(args.plex_pass_pin.resolve())]
-    run("nix", "develop", "--command", *command)
-    changed = formatted_changes(patterns)
-    if not changed:
-        print("Already current; no PR needed.")
-        return
     run("git", "add", "--", *changed)
     run("git", "commit", "-m", "Update " + args.kind)
     run("git", "push", "origin", "HEAD:refs/heads/" + branch)
@@ -210,7 +238,17 @@ def main():
             body.name,
         )
     # GITHUB_TOKEN PR runs wait for approval; dispatch the generated update explicitly.
-    run("gh", "workflow", "run", "ci.yml", "--repo", repository, "--ref", branch)
+    run(
+        "gh",
+        "workflow",
+        "run",
+        "ci.yml",
+        "--repo",
+        repository,
+        "--ref",
+        branch,
+        *(["-f", "full=true"] if args.kind == "extra-dependencies" else []),
+    )
 
 
 if __name__ == "__main__":

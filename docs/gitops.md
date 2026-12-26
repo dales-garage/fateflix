@@ -48,15 +48,16 @@ actually ran successfully.
 | Group | Updates | Owner |
 | --- | --- | --- |
 | System dependencies | Nix inputs and derived Caddy and Navidrome artifacts | Tack and the artifact helper |
-| Media applications | Mylar3/Stash digests, Maintainerr, Notifiarr and Whisparr v2 | Renovate plus artifact helper |
-| Supplemental dependencies | Apprise digest and ABI-aware Jellyfin catalog | Post-Renovate-merge hook; scheduled/manual fallback |
+| Media applications | Mylar3, Stash and Shelfarr images, Maintainerr, Notifiarr and Whisparr v2 | Renovate plus artifact helper |
+| Media add-ons | Kometa, Tracearr, Ryot, SeerrNG pilot and their data services | Skopeo in the Tack workflow |
+| Supplemental dependencies | Plex Pass, Apprise digest and ABI-aware Jellyfin catalog | Post-Renovate-merge hook; scheduled/manual fallback |
 | CI tooling | GitHub Actions and runtime versions recognized by that manager | Renovate |
 | Major upgrades | Explicit major releases stay in separate PRs | Renovate; manual review |
 | Upstream nixflix | Reviewed `nixflix` input lock updates and synchronized artifact fingerprint | Tack and the artifact helper |
 | TRaSH/Recyclarr policy and NixOS release channel | Deliberate policy/release changes | Owner; excluded from automatic upgrades |
 
 Tack owns Nix input updates. The [input workflow](dependency-updates.md)
-keeps both lock files together in each PR. The patched NixFlix input gets its own PR. Renovate still updates GitHub
+prepares both lock files, the patched NixFlix input and the add-on image pins in one weekly PR. Renovate still updates GitHub
 Actions, CI tools, the Caddy plugin commit and application pins.
 
 Renovate allows one active branch/PR at a time, with a daily 06:00–10:59
@@ -77,13 +78,13 @@ The hosted Renovate app cannot run our Nix hash-generation scripts. On its PRs,
 permissions, importing only validated version and lock JSON from the candidate.
 It regenerates Notifiarr's architecture hashes, Maintainerr's source/Yarn hashes,
 and Caddy's plugin hash as needed. A nixpkgs revision change also regenerates
-Navidrome options and Caddy's hash. Media changes refresh Jellyfin's ABI-aware
-manifest catalog on that same PR. Manual pushes do not trigger regeneration; use the local refresh command below.
+Navidrome options and Caddy's hash. The supplemental workflow refreshes the Jellyfin
+catalog after merge so only one updater writes the catalog. Manual pushes do not trigger regeneration; use the local refresh command below.
 The separate publisher only writes allowlisted
 generated files, rejects a changed PR head, and never force-pushes. Its bot author
 is ignored by Renovate's manual-edit detection so normal rebasing remains enabled.
 
-An input fingerprint in `.github/update-artifacts.json` prevents CI from building
+A set of input fingerprints in `.github/update-artifacts.json` prevents CI from building
 or accepting a version-only change before its hashes are generated. An initial
 Renovate commit can briefly show this pending-artifact failure; the helper commits
 the artifacts and explicitly dispatches CI on the completed branch. A failed
@@ -108,8 +109,8 @@ they combine multiple upstream catalogs and Jellyfin ABI constraints. The
 supplemental updater refreshes that catalog, Apprise, and Plex Pass after a
 Renovate update is merged, with the existing Sunday 12:30 UTC/manual fallback.
 Plex Pass discovery uses the repository's `PLEX_PASS_TOKEN` Actions secret.
-The updater creates one `automated/extra-dependencies` PR when no Renovate or
-automated update PR is open.
+The updater uses a fresh branch for every run and waits only for an open
+supplemental PR. It validates generated data again before publishing.
 The five independent scheduled package updater jobs remain removed. The fallback
 is outside Renovate's PR counter; a later bot run can still open its own PR.
 See [dependency coverage and supplemental updates](dependency-updates.md) for the

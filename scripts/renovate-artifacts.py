@@ -21,7 +21,6 @@ OUTPUTS = [
     "pkgs/maintainerr/missing-hashes.json",
     "integrations/nixflix/compatibility/caddy/default.nix",
     "integrations/nixflix/plugins/navidrome/gen/*-plugin.nix",
-    "integrations/nixflix/plugins/jellyfin/plugins.json",
 ]
 
 
@@ -61,7 +60,19 @@ def inputs():
 
 
 def fingerprint(data):
-    return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
+    # Independently generated updates should not edit the same fingerprint line.
+    # Keep a digest for each input group and each container, including retired pins.
+    def digest(value):
+        return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
+
+    return {
+        key: (
+            {name: digest(pin) for name, pin in sorted(value.items())}
+            if key == "containers"
+            else {"sha256": digest(value)}
+        )
+        for key, value in sorted(data.items())
+    }
 
 
 def validate_versions(old, new):
@@ -149,7 +160,7 @@ def pr_info(number):
     return pr
 
 
-def commands(before, current, grouped_media=True):
+def commands(before, current):
     versions = current["packages"]
     result = []
     for name, command in [
@@ -180,22 +191,7 @@ def commands(before, current, grouped_media=True):
                 "integrations/nixflix/plugins/navidrome/update.sh",
             ]
         )
-    media_changed = before["containers"] != current["containers"] or any(
-        before["packages"][name] != versions[name]
-        for name in (
-            "Notifiarr/notifiarr",
-            "Maintainerr/Maintainerr",
-            "Whisparr/Whisparr",
-        )
-    )
-    if grouped_media and media_changed:
-        result.append(
-            [
-                "bash",
-                "integrations/nixflix/plugins/jellyfin/update.sh",
-                "--manifest-only",
-            ]
-        )
+    # Supplemental discovery owns the Jellyfin catalog after a Renovate merge.
     return result
 
 
@@ -223,9 +219,7 @@ def generate(number, destination):
     if read_ref(head, STATE) == state:
         payload = {"pr": number, "head": head, "files": {}}
     else:
-        for command in commands(
-            before, current, pr["head"]["ref"] == "renovate/media-applications"
-        ):
+        for command in commands(before, current):
             run("nix", "develop", "--command", *command)
         Path(STATE).write_text(json.dumps(state, indent=2) + "\n")
         paths = sorted({str(p) for pattern in OUTPUTS for p in Path(".").glob(pattern)})
@@ -270,7 +264,7 @@ def refresh(base):
     }
     current = inputs()
     validate_versions(before["packages"], current["packages"])
-    for command in commands(before, current, grouped_media=False):
+    for command in commands(before, current):
         run("nix", "develop", "--command", *command)
     paths = sorted(
         {

@@ -94,7 +94,11 @@ def audit(root):
         # A tag follows the final path segment; a registry port precedes it.
         if ":" in image.rsplit("/", 1)[-1]:
             image = image.rsplit(":", 1)[0]
-        if owner == "renovate" and image not in discovered:
+        if (owner == "renovate") != (image in discovered) or owner not in {
+            "renovate",
+            "retired-container",
+            "tack-images",
+        }:
             owner = "unclassified"
         entry = {
             "path": "hosts/nixflix/containers.json",

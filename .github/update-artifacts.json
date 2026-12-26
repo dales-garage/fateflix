@@ -1,3 +1,32 @@
 {
-  "inputs": "36aa79b3f3b32972b883c7e73ab23e825886441ea8de56cd11c6be6ee1c3fac2"
+  "inputs": {
+    "containers": {
+      "audiobookshelf": "629ce3be1a8bca7f3b547966374bcb26d5b06db82b4da5b2eec62bb708e1263a",
+      "bazarr": "d1de149b3ba312759b5a8a3665f8ace15e9b66f69824a34c586d4090c93c7a98",
+      "bazarr-4k": "d1de149b3ba312759b5a8a3665f8ace15e9b66f69824a34c586d4090c93c7a98",
+      "kometa": "d148a34c3e6a3a7766cc16ca254f34409bb3487be8920cb83edfb0c85289197b",
+      "mylar3": "426ccd24eb616dcb97e8d2df3ad017e0aeaf9a16c6ad1b9c9c1a99e92983a326",
+      "notifiarr": "b1e2ab0101997bdfcb575181813ae30bcda7d0f86a9f20e8ce141001d6e1c0d9",
+      "readarr": "1de38a03c6445dddd65423122ccad14b3915f4f4272a232f33d4549e0cf93047",
+      "ryot": "a5ac2d205ec4268006d36f0a8b25b10be4faa67daf1e95cc30ee4b94b9c40a23",
+      "ryot-db": "9a038658859a3cce3b8c2f7899b9d628ecd2fcd67c611b8ecc132425430e50c5",
+      "seerrng-pilot": "82b998b243f593806706985859c79540295f1eb7662e9ed8740daceeee5b4cc3",
+      "shelfarr": "de460bff585ffac089d3641a60f59be7189bc3cfbb5e1ef292c92672a0392404",
+      "stash": "580188351673b31ded06a0f373b5d685d2878e0cf4ce4080517c2d9f1c16ef70",
+      "tautulli": "6946e0de3141feb0d0332fe35d1478949df2ad6ccc091704d939e0a160fe797b",
+      "tracearr": "647b84045ccd1b133d69cbc3b2bb9a84d475a0c9bbedbc49433fbf35324a3860",
+      "tracearr-db": "36cf39d3419ce6c36866521601836c41bb42232c1351ebaf3e52c0b1fe3e84c4",
+      "tracearr-redis": "211de540ef2a8bd07e89815e74fdb06b0ac90e0df749c290ec06be4ddf59413f",
+      "whisparr": "1fd1933355beb07b2d7715acffb2ec741e056d3a33f92c6ac44ba4a600221e4a"
+    },
+    "flakeInputs": {
+      "sha256": "8ef1e921bd5694ccbe12ccdd8cbf25861f686dea66238d80d3b11e280155877e"
+    },
+    "nixpkgs": {
+      "sha256": "03e5d10f5fac87744de427a4952664e6e3cc32a982c96f81319a8b9d73342635"
+    },
+    "packages": {
+      "sha256": "32a5f2a54d247de1fdea7c1e64be1db0f0f0fd32529c5fc31ebbd2ba74b9820a"
+    }
+  }
 }
