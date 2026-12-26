@@ -73,7 +73,7 @@ in
       ];
       systemdUnits = config.config.systemd.services;
       hasAllServices =
-        systemdUnits ? sonarr && systemdUnits ? sonarr-config && systemdUnits ? sonarr-rootfolders;
+        systemdUnits ? sonarr && systemdUnits ? sonarr-setup && systemdUnits ? sonarr-rootfolders;
     in
     assertTest "sonarr-service-generation" (
       hasAllServices && config.config.nixflix.sonarr.config.hostConfig.bindAddress == "127.0.0.1"
@@ -105,7 +105,7 @@ in
       systemdUnits = config.config.systemd.services;
       hasAllServices =
         systemdUnits ? sonarr-anime
-        && systemdUnits ? sonarr-anime-config
+        && systemdUnits ? sonarr-anime-setup
         && systemdUnits ? sonarr-anime-rootfolders;
     in
     assertTest "sonarr-anime-service-generation" hasAllServices;
@@ -135,7 +135,7 @@ in
       ];
       systemdUnits = config.config.systemd.services;
       hasAllServices =
-        systemdUnits ? radarr && systemdUnits ? radarr-config && systemdUnits ? radarr-rootfolders;
+        systemdUnits ? radarr && systemdUnits ? radarr-setup && systemdUnits ? radarr-rootfolders;
     in
     assertTest "radarr-service-generation" hasAllServices;
 
@@ -181,7 +181,7 @@ in
     in
     pkgs.runCommand "unit-test-prowlarr-service-generation" { } ''
       ${check "prowlarr services are generated" (
-        systemdUnits ? prowlarr && systemdUnits ? prowlarr-config && systemdUnits ? prowlarr-indexers
+        systemdUnits ? prowlarr && systemdUnits ? prowlarr-setup && systemdUnits ? prowlarr-indexers
       )}
       ${check "schemaName is used for schema lookup" (
         lib.hasInfix "--arg name 'Generic Torznab' '.[] | select(.name == $name)" indexersScript
@@ -281,7 +281,7 @@ in
       && systemdUnits ? seerr-setup
       && systemdUnits ? seerr-jellyfin
       && systemdUnits ? seerr-libraries
-      && systemdUnits ? seerr-user-settings
+      && systemdUnits ? seerr-users
     );
 
   jellyfin-plugin-package-service-generation =
@@ -360,6 +360,7 @@ in
 
             jellyfin = {
               enable = true;
+              apiKey = "test-api-key";
               system.pluginRepositories = lib.mkForce {
                 "Test Repo" = {
                   url = builtins.unsafeDiscardStringContext "file://${toString manifest}";
@@ -382,17 +383,19 @@ in
           };
         }
       ];
-      pluginService = config.config.systemd.services.jellyfin-plugins;
+      startPreScripts = lib.concatMapStrings (
+        s: s.text or ""
+      ) config.config.systemd.services.jellyfin.serviceConfig.ExecStartPre;
     in
     pkgs.runCommand "unit-test-jellyfin-plugin-repo-service-generation" { } ''
       ${check "plugin service exists for repo-managed plugin" (
         config.config.systemd.services ? jellyfin-plugins
       )}
       ${check "repo-managed plugins resolve to package sync commands" (
-        lib.hasInfix "Syncing packaged plugin: Intro Skipper" pluginService.script
+        lib.hasInfix "Syncing packaged plugin: Intro Skipper" startPreScripts
       )}
       ${check "resolved plugin directory name appears in service script" (
-        lib.hasInfix "Intro Skipper_12.0.5.0" pluginService.script
+        lib.hasInfix "Intro Skipper_12.0.5.0" startPreScripts
       )}
 
       echo 'PASS: jellyfin-plugin-repo-service-generation' > $out
@@ -408,6 +411,7 @@ in
 
             jellyfin = {
               enable = true;
+              apiKey = "test-api-key";
               system.pluginRepositories = lib.mkForce {
                 "LAPSE Repo" = {
                   url = builtins.unsafeDiscardStringContext "file://${toString manifest}";
@@ -431,11 +435,13 @@ in
           };
         }
       ];
-      pluginService = config.config.systemd.services.jellyfin-plugins;
+      startPreScripts = lib.concatMapStrings (
+        s: s.text or ""
+      ) config.config.systemd.services.jellyfin.serviceConfig.ExecStartPre;
     in
     pkgs.runCommand "unit-test-jellyfin-plugin-repo-relaxed-version-check" { } ''
       ${check "Plugin with incompatible target ABI installed with relaxed version check" (
-        lib.hasInfix "LAPSE_2.0.1.0" pluginService.script
+        lib.hasInfix "LAPSE_2.0.1.0" startPreScripts
       )}
 
       echo 'PASS: jellyfin-plugin-repo-relax-version-check' > $out
@@ -638,11 +644,9 @@ in
       ${check "sabnzbd connectionAddress is 127.0.0.1 (not 0.0.0.0)" (
         sabnzbdCfg.connectionAddress == "127.0.0.1"
       )}
-      ${check "radarr-downloadclients ExecStartPre uses connectionAddress" (
-        lib.hasInfix "127.0.0.1" downloadClientsService.serviceConfig.ExecStartPre
-      )}
-      ${check "radarr-downloadclients ExecStartPre does not use 0.0.0.0" (
-        !lib.hasInfix "0.0.0.0" downloadClientsService.serviceConfig.ExecStartPre
+      ${check "radarr-downloadclients requires and waits for the local API" (
+        builtins.elem "radarr-api-ready.target" downloadClientsService.requires
+        && builtins.elem "radarr-api-ready.target" downloadClientsService.after
       )}
       ${check "radarr-downloadclients script uses connectionAddress" (
         lib.hasInfix "127.0.0.1" downloadClientsService.script
@@ -717,11 +721,9 @@ in
       lidarrNotifications = config.config.systemd.services."lidarr-notifications";
     in
     pkgs.runCommand "unit-test-notif-service-scoping" { } ''
-      ${check "sonarr-notifications ExecStartPre uses connectionAddress" (
-        lib.hasInfix "127.0.0.1" sonarrNotifications.serviceConfig.ExecStartPre
-      )}
-      ${check "sonarr-notifications ExecStartPre does not use 0.0.0.0" (
-        !lib.hasInfix "0.0.0.0" sonarrNotifications.serviceConfig.ExecStartPre
+      ${check "sonarr-notifications requires and waits for the local API" (
+        builtins.elem "sonarr-api-ready.target" sonarrNotifications.requires
+        && builtins.elem "sonarr-api-ready.target" sonarrNotifications.after
       )}
       ${check "radarr-notifications script uses connectionAddress" (
         lib.hasInfix "127.0.0.1" radarrNotifications.script
@@ -875,30 +877,30 @@ in
           };
         }
       ];
-      pluginService = config.config.systemd.services.jellyfin-plugins;
+      startPreScripts = lib.concatMapStrings (
+        s: s.text or ""
+      ) config.config.systemd.services.jellyfin.serviceConfig.ExecStartPre;
       jellyfinCfg = config.config.nixflix.jellyfin;
     in
     pkgs.runCommand "unit-test-jellyfin-subtitles" { } ''
       ${check "jellyfin-plugins service exists" (config.config.systemd.services ? jellyfin-plugins)}
 
       ${check "Open Subtitles plugin sync command in service script" (
-        lib.hasInfix "Syncing packaged plugin: Open Subtitles" pluginService.script
+        lib.hasInfix "Syncing packaged plugin: Open Subtitles" startPreScripts
       )}
       ${check "subbuzz plugin sync command in service script" (
-        lib.hasInfix "Syncing packaged plugin: subbuzz" pluginService.script
+        lib.hasInfix "Syncing packaged plugin: subbuzz" startPreScripts
       )}
       ${check "Subtitle Extract plugin sync command in service script" (
-        lib.hasInfix "Syncing packaged plugin: Subtitle Extract" pluginService.script
+        lib.hasInfix "Syncing packaged plugin: Subtitle Extract" startPreScripts
       )}
 
       ${check "Open Subtitles plugin directory name in service script" (
-        lib.hasInfix "Open-Subtitles-" pluginService.script
+        lib.hasInfix "Open-Subtitles-" startPreScripts
       )}
-      ${check "subbuzz plugin directory name in service script" (
-        lib.hasInfix "subbuzz-" pluginService.script
-      )}
+      ${check "subbuzz plugin directory name in service script" (lib.hasInfix "subbuzz-" startPreScripts)}
       ${check "Subtitle Extract plugin directory name in service script" (
-        lib.hasInfix "Subtitle-Extract-" pluginService.script
+        lib.hasInfix "Subtitle-Extract-" startPreScripts
       )}
 
       ${check "subbuzz EnableOpenSubtitles config value" jellyfinCfg.plugins.subbuzz.config.EnableOpenSubtitles}

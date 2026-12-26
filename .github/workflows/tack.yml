@@ -1,0 +1,97 @@
+name: Update Nix inputs with Tack
+on:
+  workflow_dispatch:
+    inputs:
+      batch:
+        description: Input set to refresh
+        type: choice
+        default: system
+        options:
+          - system
+          - nixflix
+  schedule:
+    - cron: '15 11 * * 0'
+    - cron: '45 11 * * 0'
+env:
+  TACK_BATCH: ${{ inputs.batch || (github.event.schedule == '45 11 * * 0' && 'nixflix' || 'system') }}
+permissions:
+  contents: read
+concurrency:
+  group: tack-inputs
+  cancel-in-progress: false
+jobs:
+  resolve:
+    if: github.repository == 'dales-garage/fateflix' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      changed: ${{ steps.diff.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check for an existing input update
+        id: pending
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          count=$(gh pr list --state open --limit 100 --json headRefName | jq --arg prefix "automated/tack-$TACK_BATCH-" '[.[] | select(.headRefName | startswith($prefix))] | length')
+          echo "count=$count" >> "$GITHUB_OUTPUT"
+      - uses: DeterminateSystems/determinate-nix-action@v3.25.0
+        if: steps.pending.outputs.count == '0'
+        with:
+          kvm: false
+      - name: Resolve inputs and regenerate affected hashes and plugins
+        if: steps.pending.outputs.count == '0'
+        run: nix shell --inputs-from . nixpkgs#tack --command python3 scripts/tack_inputs.py update --batch "$TACK_BATCH"
+      - name: Collect only lock data and generated artifacts
+        id: diff
+        run: |
+          git add -A -- .tack/pins.lock.json flake.lock .github/update-artifacts.json integrations/nixflix/compatibility/caddy/default.nix integrations/nixflix/plugins/navidrome/gen
+          git diff --exit-code
+          test -z "$(git ls-files --others --exclude-standard)"
+          if ! git diff --cached --quiet; then
+            git diff --cached --binary > "$RUNNER_TEMP/inputs.patch"
+            echo 'changed=true' >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/upload-artifact@v7
+        if: steps.diff.outputs.changed == 'true'
+        with:
+          name: tack-inputs
+          path: ${{ runner.temp }}/inputs.patch
+          retention-days: 1
+  publish:
+    needs: resolve
+    if: needs.resolve.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: tack-inputs
+          path: ${{ runner.temp }}/tack
+      - name: Open a review branch and dispatch CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
+          git apply --index "$RUNNER_TEMP/tack/inputs.patch"
+          git diff --cached --no-renames --name-only -z | python3 -c '
+          import re, sys
+          for path in sys.stdin.buffer.read().split(b"\0")[:-1]:
+              if not re.fullmatch(rb"(?:\.tack/pins\.lock\.json|flake\.lock|\.github/update-artifacts\.json|integrations/nixflix/compatibility/caddy/default\.nix|integrations/nixflix/plugins/navidrome/gen/[\w.-]+-plugin\.nix)", path):
+                  raise SystemExit("Unexpected update path")'
+          branch="automated/tack-$TACK_BATCH-$GITHUB_RUN_ID"
+          git switch -c "$branch"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Refresh Nix inputs with Tack'
+          git push origin "HEAD:refs/heads/$branch"
+          gh pr create --base main --head "$branch" --title "Refresh $TACK_BATCH inputs with Tack" --body 'Review input revisions and regenerated hashes. Comin deploys after merge.'
+          gh workflow run ci.yml --ref "$branch"

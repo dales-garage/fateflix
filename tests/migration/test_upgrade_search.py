@@ -247,5 +247,123 @@ class UpgradeSearchTests(unittest.TestCase):
             )
 
 
+class WhisparrSearchTests(unittest.TestCase):
+    def setUp(self):
+        self.state = sqlite3.connect(":memory:")
+        self.addCleanup(self.state.close)
+        self.state.execute(
+            "CREATE TABLE attempts (instance TEXT, item INTEGER, time INTEGER)"
+        )
+        self.policy = {"indexers": {"example": {"queries": 900, "grabs": 90}}}
+        self.config = {"whisparrPort": 6969, "prowlarrPort": 9696, "sabnzbdPort": 8080}
+        self.route = {
+            "enableAutomaticSearch": True,
+            "implementation": "Newznab",
+            "fields": [{"name": "baseUrl", "value": "http://127.0.0.1:9696/1/"}],
+        }
+        self.provider = {
+            "enable": True,
+            "name": "example",
+            "id": 1,
+            "fields": [
+                {"name": "baseSettings." + k, "value": v}
+                for k, v in (("queryLimit", 900), ("grabLimit", 90), ("limitsUnit", 0))
+            ],
+        }
+        self.stats = [
+            dict(
+                indexerId=1,
+                indexerName="example",
+                numberOfQueries=100,
+                numberOfRssQueries=100,
+                numberOfAuthQueries=0,
+                numberOfGrabs=10,
+            )
+        ]
+        self.scene = dict(
+            id=5, monitored=True, hasFile=False, isAvailable=True, itemType="scene"
+        )
+        self.commands = []
+        self.sent = []
+
+    def whisparr(self, path, **params):
+        if "data" in params:
+            self.sent.append(params["data"])
+            raise TimeoutError
+        return {
+            "/indexer": [self.route],
+            "/command": self.commands,
+            "/queue": {"totalRecords": 0},
+            "/wanted/missing": {
+                "records": [
+                    self.scene,
+                    dict(self.scene, id=7, monitored=False),
+                    dict(self.scene, id=8, hasFile=True),
+                ],
+                "totalRecords": 3,
+            },
+            "/movie/5": self.scene,
+        }[path]
+
+    def prowlarr(self, path, **params):
+        return {
+            "/indexer": [self.provider],
+            "/indexerstatus": [],
+            "/indexerstats": {"indexers": self.stats},
+        }[path]
+
+    def search(self, preview=False):
+        sab = lambda *a, **kw: {
+            "queue": dict(
+                paused=False,
+                status="Idle",
+                noofslots_total=0,
+                diskspace1=500,
+                diskspace2=500,
+            )
+        }
+        with patch.object(
+            upgrade, "api", side_effect=[self.whisparr, self.prowlarr, sab]
+        ):
+            return upgrade.search_missing(self.state, self.config, self.policy, preview)
+
+    def test_only_one_wanted_scene_even_if_response_is_lost(self):
+        self.assertIn("preview", self.search(True))
+        self.assertEqual(self.sent, [])
+        with self.assertRaises(TimeoutError):
+            self.search()
+        self.assertEqual(self.sent, [{"name": "MoviesSearch", "movieIds": [5]}])
+        self.assertIn("slot", self.search())
+        self.state.execute("update attempts set time = time - 86400")
+        self.assertIn("No eligible", self.search())
+
+    def test_backoff_when_stats_missing_or_shared_usage_high(self):
+        self.stats[0]["numberOfRssQueries"] = 300
+        self.assertIn("reserve", self.search())
+        self.stats[0].update(numberOfRssQueries=0, numberOfGrabs=67)
+        self.assertIn("reserve", self.search())
+        self.stats.clear()
+        self.assertIn("Missing", self.search())
+        self.assertEqual(self.sent, [])
+
+    def test_route_and_budget_drift_or_concurrent_search(self):
+        self.commands.append({"name": "MoviesSearch", "status": "started"})
+        self.assertIn("active", self.search())
+        self.commands.clear()
+        self.provider["fields"][0]["value"] = 0
+        self.assertIn("routes", self.search())
+        self.provider["fields"][0]["value"] = 900
+        self.route["fields"][0]["value"] = "https://example.invalid/"
+        self.assertIn("routes", self.search())
+        self.assertEqual(self.sent, [])
+
+    def test_rolling_day_cap(self):
+        self.state.executemany(
+            "INSERT INTO attempts VALUES ('whisparr',?,?)",
+            [(i, int(upgrade.time.time()) - 9000) for i in range(12)],
+        )
+        self.assertIn("slot", self.search())
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -34,6 +34,8 @@ pkgs.applyPatches {
       --replace-fail './fromGenerated.nix' './fromGenerated.nix ./runtime.nix'
     cp -R ${clean ../../pkgs}/. pkgs/
     chmod -R u+w .
+    # Use the upstream startup order: sync plugins before Jellyfin starts.
+    cp ${src}/modules/jellyfin/plugins/pluginsService.nix modules/jellyfin/plugins/
     # Retain the verbatim vendor snapshot while adapting newer plugin permissions.
     ${pkgs.patch}/bin/patch -p1 < ${./patches/navidrome-plugin-users.patch}
   '';

@@ -18,6 +18,7 @@ in
 {
   config = lib.mkMerge [
     {
+      nixflix.notif.enable = production;
       users.groups.nixflix-apprise.gid = 1101;
       users.users.nixflix-apprise = {
         isSystemUser = true;
@@ -108,6 +109,7 @@ in
           in
           {
             wantedBy = lib.mkForce [ ];
+            requiredBy = lib.mkForce [ ];
             requires = lib.mkForce [
               "${name}.service"
               "podman-apprise.service"

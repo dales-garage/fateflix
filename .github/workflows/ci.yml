@@ -47,6 +47,8 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      - name: Check all Tack pins against the deployment lock
+        run: python3 scripts/tack_inputs.py check
       - name: Require synchronized update artifacts
         run: python3 scripts/renovate-artifacts.py check
       - name: Require dependency ownership coverage

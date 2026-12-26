@@ -189,6 +189,12 @@ else:
         self.assertEqual(sum(call[:2] == ["flake", "prefetch"] for call in calls), 1)
 
     def navidrome_package(self, layout):
+        for path in [
+            "integrations/nixflix/vendor/modules/navidrome/plugins/schemaToOptions.nix",
+            "integrations/nixflix/patches/navidrome-schema-numbers.patch",
+        ]:
+            (self.repo / path).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ROOT / path, self.repo / path)
         output = self.root / "package with spaces"
         directory = output / layout
         directory.mkdir(parents=True)

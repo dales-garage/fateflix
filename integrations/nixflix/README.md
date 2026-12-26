@@ -7,8 +7,8 @@ existing patches remain applied; upstream outputs are also available. NixFlix su
 configuration modules; FateFlix adapts them and builds its own host composition
 on top.
 
-`nix flake update nixflix` advances only this input to the latest upstream main;
-Renovate lock maintenance performs the same reviewed update automatically.
+The weekly [Tack workflow](../../docs/dependency-updates.md) proposes updates
+for all moving inputs. Pass `nixflix` to the updater to refresh just the upstream source.
 A lock update still needs source-patch, evaluation and CI validation before merge.
 
 `default.nix` assembles the source-only IFD from the upstream revision pinned in

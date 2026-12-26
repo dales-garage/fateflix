@@ -1,8 +1,12 @@
 # Arr application releases
 
-Production, staging, and hosted VM tests select Radarr (both instances) and Lidarr
-from the locked `nixpkgs-media` input. Prowlarr also uses that input when it reaches
-the reviewed minimum release; until then, it uses the official stable Linux archive
+Production, staging and hosted VM tests follow the locked `nixpkgs-media`
+releases for Radarr, Lidarr and Prowlarr. Production also uses that release
+selection for Whisparr Eros and applies its local patches. When the locked
+`nixos-unstable` channel carries the same app version, use its build so that
+a fresh master revision does not force a full .NET bootstrap on every VM.
+
+If Prowlarr is below the reviewed minimum, use the official stable Linux archive
 in `pkgs/prowlarr-upstream/sources.json`. Its bundled .NET runtime is pinned with
 the release, so runtime security fixes require refreshing this fallback as well.
 

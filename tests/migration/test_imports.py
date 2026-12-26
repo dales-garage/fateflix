@@ -348,7 +348,7 @@ class StashFixture(imports.Imports):
                     id="11",
                     path=path,
                     format="mp4",
-                    video_codec="av1",
+                    video_codec="av1" if path.endswith(".av1.mp4") else "hevc",
                     size=self.host_path(path).stat().st_size,
                     fingerprints=[],
                 )
@@ -424,8 +424,8 @@ class ConversionTests(unittest.TestCase):
             "ffmpeg": shutil.which("ffmpeg"),
             "ffprobe": shutil.which("ffprobe"),
             "commandTimeout": 30,
-            "crf": 28,
-            "preset": 12,
+            "crf": 24,
+            "preset": "veryfast",
         }
         self.queue = StashFixture(cfg, self.root / "state", self.source)
         with patch.object(imports, "arr", return_value=[]):
@@ -473,14 +473,17 @@ class ConversionTests(unittest.TestCase):
         result = self.queue.run_imports()
         self.assertEqual(result["counts"], {"complete": 1}, self.job())
         self.assertFalse(self.source.exists())
-        target = self.source.with_suffix(".av1.mp4")
+        target = self.source.with_suffix(".hevc.mp4")
         self.assertTrue(target.exists())
         self.assertEqual(self.job()["validated_frames"], 6)
         probe = self.queue.probe(target, self.job())
         video = next(s for s in probe["streams"] if s["codec_type"] == "video")
         self.assertEqual(
-            (video["codec_name"], video["pix_fmt"]), ("av1", "yuv420p10le")
+            (video["codec_name"], video["pix_fmt"]), ("hevc", "yuv420p10le")
         )
+        self.assertEqual(video["codec_tag_string"], "hvc1")
+        content = target.read_bytes()
+        self.assertLess(content.index(b"moov"), content.index(b"mdat"))
         after = self.queue.scenes["20"]
         self.assertEqual(len(after["files"]), 1)
         self.assertEqual(after["files"][0]["id"], "11")
@@ -493,7 +496,20 @@ class ConversionTests(unittest.TestCase):
                 self.assertEqual(after[k], v, k)
         self.assertEqual(self.queue.identified, ["20"])
 
-    def test_av1_keyframes_follow_timestamps_for_variable_frame_rate(self):
+    def test_pre_migration_journal_finishes_as_av1(self):
+        with patch.object(
+            self.queue, "encode", side_effect=KeyboardInterrupt
+        ), self.assertRaises(KeyboardInterrupt):
+            self.queue.run_imports()
+        job = self.job()
+        self.assertEqual(job.pop("target_codec"), "hevc")
+        self.queue.save(job)
+        self.queue.run_imports()
+        self.assertEqual(self.job()["status"], "complete", self.job())
+        self.assertTrue(self.source.with_suffix(".av1.mp4").exists())
+        self.assertFalse(self.source.with_suffix(".hevc.mp4").exists())
+
+    def test_hevc_keyframes_follow_timestamps_for_variable_frame_rate(self):
         self.create_source(
             seconds="7",
             video_args=(
@@ -520,7 +536,7 @@ class ConversionTests(unittest.TestCase):
                     "packet=pts_time,flags",
                     "-of",
                     "json",
-                    str(self.source.with_suffix(".av1.mp4")),
+                    str(self.source.with_suffix(".hevc.mp4")),
                 ]
             )
         )["packets"]
@@ -543,7 +559,7 @@ class ConversionTests(unittest.TestCase):
         with patch.object(self.queue, "save", side_effect=corrupt):
             self.queue.run_imports()
         self.assertTrue(self.source.exists())
-        self.assertFalse(self.source.with_suffix(".av1.mp4").exists())
+        self.assertFalse(self.source.with_suffix(".hevc.mp4").exists())
         self.assertEqual(self.job()["status"], "skipped")
 
     def test_timestamp_mux_error_retries_with_source_clock_and_validates_playback(self):
@@ -551,7 +567,7 @@ class ConversionTests(unittest.TestCase):
         encodes = []
 
         def fail_first_mux(args, job, **kwargs):
-            if "libsvtav1" in args:
+            if "libx265" in args:
                 encodes.append(args)
                 if len(encodes) == 1:
                     raise media.CommandError(
@@ -568,7 +584,7 @@ class ConversionTests(unittest.TestCase):
             self.assertEqual(args[args.index("-enc_time_base:v") + 1], "1/1000")
             self.assertEqual(args[args.index("-video_track_timescale") + 1], "1000")
             self.assertIn("-xerror", args)
-        self.assertIn("lp=2:pred-struct=1", encodes[1])
+        self.assertIn("bframes=0", encodes[1][encodes[1].index("-x265-params") + 1])
         self.assertEqual(job["validated_frames"], 6)
 
     def test_retimed_output_with_wrong_timeline_retains_original(self):
@@ -576,7 +592,7 @@ class ConversionTests(unittest.TestCase):
         timestamps = self.queue.frame_times
 
         def timestamp_error(args, job, **kwargs):
-            if "libsvtav1" in args and not job.get("timing_repair"):
+            if "libx265" in args and not job.get("timing_repair"):
                 raise media.CommandError("Non-monotonous DTS")
             return command(args, job, **kwargs)
 
@@ -595,7 +611,7 @@ class ConversionTests(unittest.TestCase):
         self.assertEqual(job["status"], "skipped", job)
         self.assertIn("timestamps differ", job["error"])
         self.assertTrue(self.source.exists())
-        self.assertFalse(self.source.with_suffix(".av1.mp4").exists())
+        self.assertFalse(self.source.with_suffix(".hevc.mp4").exists())
 
     def replace_verified_stage(self, alter_bytes):
         save = self.queue.save
@@ -617,7 +633,7 @@ class ConversionTests(unittest.TestCase):
     def test_verified_stage_accepts_an_inode_change_with_identical_bytes(self):
         self.replace_verified_stage(lambda contents: contents)
         self.assertEqual(self.job()["status"], "complete", self.job())
-        self.assertTrue(self.source.with_suffix(".av1.mp4").exists())
+        self.assertTrue(self.source.with_suffix(".hevc.mp4").exists())
 
     def test_verified_stage_rejects_same_size_and_mtime_with_different_bytes(self):
         self.replace_verified_stage(
@@ -625,7 +641,7 @@ class ConversionTests(unittest.TestCase):
         )
         self.assertEqual(self.job()["status"], "skipped", self.job())
         self.assertTrue(self.source.exists())
-        self.assertFalse(self.source.with_suffix(".av1.mp4").exists())
+        self.assertFalse(self.source.with_suffix(".hevc.mp4").exists())
 
     def test_worker_rename_accepts_cifs_mtime_refresh_with_identical_bytes(self):
         rename = media.publish
@@ -685,7 +701,7 @@ class ConversionTests(unittest.TestCase):
         self.assertFalse(retained.exists())
 
     def test_existing_target_is_preserved_and_original_not_deleted(self):
-        target = self.source.with_suffix(".av1.mp4")
+        target = self.source.with_suffix(".hevc.mp4")
         target.write_bytes(b"existing unrelated file")
         self.queue.run_imports()
         self.assertEqual(target.read_bytes(), b"existing unrelated file")
@@ -723,7 +739,7 @@ class ConversionTests(unittest.TestCase):
         self.queue.run_imports()
         self.assertEqual(self.job()["status"], "complete", self.job())
         self.assertFalse(source.exists())
-        self.assertTrue(source.with_suffix(".av1.mp4").exists())
+        self.assertTrue(source.with_suffix(".hevc.mp4").exists())
 
     def test_short_mp4_overrun_retries_with_original_duration(self):
         source = self.use_mp4_source()
@@ -743,7 +759,7 @@ class ConversionTests(unittest.TestCase):
         self.assertEqual(job["status"], "complete", job)
         self.assertEqual(job["trim_duration"], job["probe"]["format"]["duration"])
         self.assertEqual(job["validated_frames"], 6)
-        self.assertTrue(source.with_suffix(".av1.mp4").exists())
+        self.assertTrue(source.with_suffix(".hevc.mp4").exists())
 
     def test_non_aac_audio_is_preserved_as_aac_with_same_channels(self):
         alternate = self.source.with_name("audio.mkv")
@@ -771,7 +787,7 @@ class ConversionTests(unittest.TestCase):
         )
         self.queue.run_imports()
         self.assertEqual(self.job()["status"], "complete", self.job())
-        probe = self.queue.probe(self.source.with_suffix(".av1.mp4"), self.job())
+        probe = self.queue.probe(self.source.with_suffix(".hevc.mp4"), self.job())
         audio = next(s for s in probe["streams"] if s["codec_type"] == "audio")
         self.assertEqual((audio["codec_name"], audio["channels"]), ("aac", 1))
 
@@ -779,7 +795,7 @@ class ConversionTests(unittest.TestCase):
         original_command = self.queue.command
 
         def interrupt(args, job, **kwargs):
-            if "libsvtav1" in args:
+            if "libx265" in args:
                 raise KeyboardInterrupt
             return original_command(args, job, **kwargs)
 
@@ -810,7 +826,7 @@ class ConversionTests(unittest.TestCase):
             if path == "episodefile/50":
                 return {"id": 50, "seriesId": 5, "path": str(self.source)}
             if path.startswith("episodefile?"):
-                return [{"path": str(self.source.with_suffix(".av1.mp4"))}]
+                return [{"path": str(self.source.with_suffix(".hevc.mp4"))}]
             return {"id": 8} if method == "POST" else {"status": "completed"}
 
         with patch.object(imports, "arr", side_effect=arr):
@@ -859,7 +875,7 @@ class ConversionTests(unittest.TestCase):
         def arr(cfg, method, path, value=None):
             calls.append((method, path, value))
             if path.startswith("episodefile?"):
-                return [{"path": str(self.source.with_suffix(".av1.mp4"))}]
+                return [{"path": str(self.source.with_suffix(".hevc.mp4"))}]
             return {"id": 8} if method == "POST" else {"status": "completed"}
 
         with patch.object(imports, "arr", side_effect=arr):

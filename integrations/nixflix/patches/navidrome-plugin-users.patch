@@ -21,33 +21,66 @@
          default = false;
 --- a/modules/navidrome/plugins/pluginsService.nix
 +++ b/modules/navidrome/plugins/pluginsService.nix
-@@ -21,9 +21,10 @@
+@@ -5,6 +5,7 @@
+   ...
+ }:
+ let
++  ready = import ../../../lib/readyTargets.nix { app = "navidrome"; };
+   inherit (config) nixflix;
+   cfg = nixflix.navidrome;
+   secrets = import ../../../lib/secrets { inherit lib; };
+@@ -21,24 +22,23 @@
        jqConfigSecrets = secrets.mkNestedJqSecretArgs pluginCfg.config;
      in
      {
 -      inherit (pluginCfg) apiId allLibraries allowWriteAccess;
-+      inherit (pluginCfg) apiId allLibraries allowWriteAccess allUsers;
++      inherit (pluginCfg)
++        apiId
++        allLibraries
++        allUsers
++        allowWriteAccess
++        ;
        inherit plainConfigFile jqConfigSecrets;
        librariesJson = builtins.toJSON pluginCfg.libraries;
 +      usersJson = builtins.toJSON pluginCfg.users;
      }
    ) enabledPlugins;
  in
-@@ -64,9 +65,12 @@
+ {
+   config = lib.mkIf (nixflix.enable && cfg.enable && enabledPlugins != { }) {
+-    systemd.services.navidrome-plugins-config = {
++    systemd.services.navidrome-plugins = ready.mkSettingsService {
+       description = "Configure Navidrome plugins via API";
+-      after = [ "navidrome-create-admin.service" ];
+-      requires = [ "navidrome-create-admin.service" ];
+-      wantedBy = [ "multi-user.target" ];
+-
+-      serviceConfig = {
+-        Type = "oneshot";
+-        RemainAfterExit = true;
+-      };
++      aliases = [ "navidrome-plugins-config.service" ];
+
+       script = ''
+         set -eu
+@@ -62,19 +62,22 @@
+                 '${configFilter}')
+
                PUT_BODY=$(${pkgs.jq}/bin/jq -n \
-                 --arg config "$CONFIG_OBJECT" \
+-                --arg config "$CONFIG_OBJECT" \
++                --rawfile config <(printf '%s' "$CONFIG_OBJECT") \
                  --arg libraries ${lib.escapeShellArg data.librariesJson} \
 +                --arg users ${lib.escapeShellArg data.usersJson} \
                  '{
                    config: $config,
                    libraries: $libraries,
+                   allLibraries: ${lib.boolToString data.allLibraries},
 +                  users: $users,
 +                  allUsers: ${lib.boolToString data.allUsers},
-                   allLibraries: ${lib.boolToString data.allLibraries},
                    allowWriteAccess: ${lib.boolToString data.allowWriteAccess},
                    enabled: true
-@@ -74,7 +78,7 @@
- 
+                 }')
+
                nd_request PUT "/api/plugin/${data.apiId}" "$PUT_BODY"
                if [ "$ND_HTTP_CODE" -lt 200 ] || [ "$ND_HTTP_CODE" -ge 300 ]; then
 -                echo "Failed to configure plugin ${pluginName} (HTTP $ND_HTTP_CODE): $ND_BODY" >&2

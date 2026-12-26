@@ -43,19 +43,30 @@ in
   imports = [ ./remux.nix ];
   options.fateflix.processing.conversion = {
     crf = lib.mkOption {
-      type = lib.types.ints.between 0 63;
-      default = 28;
-      description = "SVT-AV1 constant quality; balanced default, lower is higher quality.";
+      type = lib.types.ints.between 0 51;
+      default = 24;
+      description = "Lower x265 CRF values give higher quality.";
     };
     preset = lib.mkOption {
-      type = lib.types.ints.between 0 13;
-      default = 8;
-      description = "SVT-AV1 encoding preset.";
+      type = lib.types.enum [
+        "ultrafast"
+        "superfast"
+        "veryfast"
+        "faster"
+        "fast"
+        "medium"
+        "slow"
+        "slower"
+        "veryslow"
+        "placebo"
+      ];
+      default = "veryfast";
+      description = "x265 encoding preset.";
     };
     keyframeIntervalSeconds = lib.mkOption {
       type = lib.types.ints.positive;
       default = 2;
-      description = "Target interval in seconds between independently seekable AV1 keyframes.";
+      description = "Target interval in seconds between independently seekable HEVC keyframes.";
     };
     cpuQuota = lib.mkOption {
       type = lib.types.str;
@@ -116,7 +127,7 @@ in
       };
     };
     systemd.services.nixflix-import-ingest = {
-      description = "Scan and identify new Whisparr imports without waiting for AV1 encoding";
+      description = "Scan and identify new Whisparr imports without waiting for HEVC encoding";
       after = [
         "whisparr.service"
         "podman-stash.service"
@@ -138,7 +149,7 @@ in
       };
     };
     systemd.services.nixflix-import-worker = {
-      description = "Validate and replace one H.264 import with a 10-bit AV1 MP4";
+      description = "Validate and replace one H.264 import with a 10-bit HEVC MP4";
       after = [
         "${utils.escapeSystemdPath config.fateflix.storage.root}.mount"
         "podman-stash.service"

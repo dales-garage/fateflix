@@ -44,9 +44,27 @@ assert builtins.all
   (
     name:
     let
+      service = cfg.systemd.services.${name};
+    in
+    !service.enable && service.wantedBy == [ ] && service.requiredBy == [ ]
+  )
+  [
+    "sonarr-setup"
+    "sonarr-releaseprofiles"
+    "radarr-importlists"
+    "lidarr-naming"
+    "lidarr-metadataprovider"
+    "prowlarr-indexers"
+  ];
+assert cfg.systemd.services.recyclarr-cleanup-profiles.requiredBy == [ ];
+assert builtins.all
+  (
+    name:
+    let
       script = cfg.systemd.services."${name}-notifications".script;
     in
-    pkgs.lib.hasInfix "Nixflix Discord and Matrix" script
+    cfg.systemd.services."${name}-notifications".requiredBy == [ ]
+    && pkgs.lib.hasInfix "Nixflix Discord and Matrix" script
     && pkgs.lib.hasInfix ''"tags":"media"'' script
     && !(pkgs.lib.hasInfix "Deleting notification not in config:" script)
     && pkgs.lib.hasInfix "--slurpfile overrides" script

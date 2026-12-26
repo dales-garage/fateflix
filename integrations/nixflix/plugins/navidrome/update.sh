@@ -12,6 +12,10 @@ WORKDIR=$(mktemp -d)
 trap 'rm -rf "$WORKDIR"' EXIT
 FAILED=()
 
+# Apply number support to a temporary copy of the vendored schema generator.
+cp "$REPO_ROOT/integrations/nixflix/vendor/modules/navidrome/plugins/schemaToOptions.nix" "$WORKDIR/"
+git -C "$WORKDIR" apply "$REPO_ROOT/integrations/nixflix/patches/navidrome-schema-numbers.patch"
+
 cat > "$WORKDIR/discover.nix" <<EOF
 let
   flake = builtins.getFlake "$REPO_ROOT";
@@ -92,7 +96,7 @@ for plugin_name in $(echo "$PLUGINS_JSON" | jq -r 'keys[]'); do
   if ! nix eval --raw --impure --expr "
         let
           lib = (builtins.getFlake \"$REPO_ROOT\").inputs.nixpkgs.lib;
-          gen = import ${REPO_ROOT}/integrations/nixflix/vendor/modules/navidrome/plugins/schemaToOptions.nix { inherit lib; };
+          gen = import (builtins.toPath \"$WORKDIR/schemaToOptions.nix\") { inherit lib; };
           input = builtins.fromJSON (builtins.readFile \"$WORKDIR/input.json\");
         in gen.mkPluginFile input
       " > "$OUT_FILE.tmp" 2>"$WORKDIR/eval.log"; then

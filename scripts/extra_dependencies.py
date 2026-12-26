@@ -114,9 +114,7 @@ def audit(root):
                     "name": name,
                     "pin": node["locked"].get("rev", node["locked"].get("narHash")),
                     "owner": (
-                        "manual-policy"
-                        if name in policy["manualInputs"]
-                        else "renovate-lock"
+                        "manual-policy" if name in policy["manualInputs"] else "tack"
                     ),
                 }
             )
@@ -176,7 +174,7 @@ def audit(root):
             },
             {
                 "path": "capabilities/, docs/default.nix, modules/flake/outputs.nix",
-                "owner": "renovate-lock",
+                "owner": "tack",
                 "reason": "Native services, kernel patches, Python/Node dependencies and documentation tools follow the three locked nixpkgs package sets.",
             },
         ]

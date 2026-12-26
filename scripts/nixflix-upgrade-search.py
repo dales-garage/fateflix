@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Submit at most one monitored, profile-eligible upgrade search per timer run."""
+"""Pace profile-aware upgrades and independent Whisparr missing-scene searches."""
 
 import argparse
 from contextlib import closing
@@ -11,6 +11,7 @@ from pathlib import Path
 import sqlite3
 import sys
 import time
+import xml.etree.ElementTree as ET
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
@@ -21,6 +22,8 @@ RETRY_AFTER = 7 * DAY
 
 def api(port, credential, version, *, sab=False):
     key = (Path(os.environ["CREDENTIALS_DIRECTORY"]) / credential).read_text().strip()
+    if credential == "whisparr-config":
+        key = ET.fromstring(key).findtext("ApiKey")
     if not key:
         raise ValueError("Missing API credential")
 
@@ -40,7 +43,7 @@ def api(port, credential, version, *, sab=False):
     return call
 
 
-def guard_downloads(catalog, get_prowlarr, get_sab, now):
+def guard_downloads(catalog, get_prowlarr, get_sab, now, *, required=None):
     queue = get_sab("", mode="queue", limit=1)["queue"]
     if queue["paused"] or queue["status"] not in {"Idle", "Downloading"}:
         return "SABnzbd is paused or unavailable"
@@ -58,6 +61,25 @@ def guard_downloads(catalog, get_prowlarr, get_sab, now):
         startDate=datetime.fromtimestamp(now - DAY, timezone.utc).isoformat(),
         endDate=datetime.fromtimestamp(now, timezone.utc).isoformat(),
     )["indexers"]
+    if required is not None:
+        by_id = {row["indexerId"]: row for row in stats}
+        for identifier, name in required.items():
+            row = by_id.get(identifier, {})
+            fields = (
+                "numberOfQueries",
+                "numberOfRssQueries",
+                "numberOfAuthQueries",
+                "numberOfGrabs",
+            )
+            if row.get("indexerName") != name or not all(
+                type(row.get(k)) is int and row[k] >= 0 for k in fields
+            ):
+                return "Missing rolling indexer usage"
+            # Leave room for pagination and other applications, even on a busy day.
+            if (sum(row[k] for k in fields) + 50) * 2 >= catalog[name]["queries"] or (
+                row["numberOfGrabs"] + 1
+            ) * 4 >= catalog[name]["grabs"] * 3:
+                return "Whisparr quota reserve reached"
     for row in stats:
         limits = catalog.get(row["indexerName"])
         if limits is None:
@@ -415,11 +437,110 @@ def run(state, config, policy, preview):
     return "No eligible instance or upgrade candidate in this pass"
 
 
+def whisparr_routes(whisparr, prowlarr, port, catalog):
+    # Refuse unmanaged routes. The Prowlarr limits cover all clients sharing a key.
+    routes = {}
+    for indexer in prowlarr("/indexer"):
+        name = indexer["name"]
+        if not indexer["enable"] or name not in catalog:
+            continue
+        fields = {f["name"]: f.get("value") for f in indexer["fields"]}
+        if (
+            fields.get("baseSettings.queryLimit") == catalog[name]["queries"]
+            and fields.get("baseSettings.grabLimit") == catalog[name]["grabs"]
+            and fields.get("baseSettings.limitsUnit") == 0
+        ):
+            routes[f"http://127.0.0.1:{port}/{indexer['id']}/"] = (indexer["id"], name)
+    required = {}
+    for indexer in whisparr("/indexer"):
+        if not indexer["enableAutomaticSearch"]:
+            continue
+        fields = {f["name"]: f.get("value") for f in indexer["fields"]}
+        url = fields.get("baseUrl")
+        if indexer["implementation"] != "Newznab" or url not in routes:
+            return {}
+        identifier, name = routes[url]
+        if identifier in required:
+            return {}
+        required[identifier] = name
+    return required
+
+
+def search_missing(state, config, policy, preview):
+    now = int(time.time())
+    # This service has its own state and timer, separate from the upgrade queue.
+    attempts = dict(state.execute("SELECT item, max(time) FROM attempts GROUP BY item"))
+    if (
+        state.execute(
+            "SELECT count(*) FROM attempts WHERE time > ?", (now - DAY,)
+        ).fetchone()[0]
+        >= 12
+        or max(attempts.values(), default=0) > now - 7200
+    ):
+        return "Waiting for the next Whisparr search slot"
+    whisparr = api(config["whisparrPort"], "whisparr-config", "/v3")
+    prowlarr = api(config["prowlarrPort"], "prowlarr", "/v1")
+    required = whisparr_routes(
+        whisparr, prowlarr, config["prowlarrPort"], policy["indexers"]
+    )
+    if not required:
+        return "No verified quota-managed Whisparr routes"
+    if any(
+        c["status"].lower() in {"queued", "started"} and "search" in c["name"].lower()
+        for c in whisparr("/command")
+    ):
+        return "A Whisparr search is active"
+    if whisparr("/queue", pageSize=1)["totalRecords"]:
+        return "Waiting for the Whisparr queue"
+
+    def eligible_scene(row):
+        return (
+            row.get("itemType") == "scene"
+            and row.get("monitored") is True
+            and row.get("hasFile") is False
+            and row.get("isAvailable") is True
+        )
+
+    # Prefer never-attempted scenes, then the least recently searched.
+    candidates = [
+        r
+        for r in page_records(
+            whisparr, "/wanted/missing", page_size=250, monitored="true"
+        )
+        if eligible_scene(r) and attempts.get(r["id"], 0) < now - 30 * DAY
+    ]
+    if not candidates:
+        return "No eligible missing scenes"
+    item = max(
+        candidates,
+        key=lambda r: (-attempts.get(r["id"], 0), r.get("releaseDate") or "", r["id"]),
+    )["id"]
+    guard = guard_downloads(
+        policy["indexers"],
+        prowlarr,
+        api(config["sabnzbdPort"], "sabnzbd", "", sab=True),
+        now,
+        required=required,
+    )
+    if guard:
+        return guard
+    if not eligible_scene(whisparr(f"/movie/{item}")):
+        return "Scene eligibility changed"
+    if preview:
+        return "Whisparr search eligible, preview only"
+    # Reserve before POST. A timeout can still mean Eros accepted the command.
+    with state:
+        state.execute("INSERT INTO attempts VALUES ('whisparr', ?, ?)", (item, now))
+    whisparr("/command", data={"name": "MoviesSearch", "movieIds": [item]})
+    return "Submitted one monitored missing scene to Whisparr"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("config", type=Path)
     parser.add_argument("policy", type=Path)
     parser.add_argument("--preview", action="store_true")
+    parser.add_argument("--whisparr", action="store_true")
     args = parser.parse_args()
     directory = Path(os.environ["STATE_DIRECTORY"])
     try:
@@ -431,7 +552,7 @@ def main():
                     CREATE TABLE IF NOT EXISTS scans (instance TEXT PRIMARY KEY, cursor INTEGER, visits INTEGER, last INTEGER);
                 """)
                 print(
-                    run(
+                    (search_missing if args.whisparr else run)(
                         state,
                         json.loads(args.config.read_text()),
                         json.loads(args.policy.read_text()),

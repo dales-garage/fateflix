@@ -10,7 +10,7 @@ production deployment are composed here, alongside the upstream integration.
 
 1. `modules/flake/inputs.nix` declares `inputs.nixflix` with
    `url = "github:kiriwalawren/nixflix/main"` as a full flake input. `flake.lock`
-   pins its revision; `nix flake update nixflix` advances it to upstream main.
+   pins its revision. [Tack](dependency-updates.md) manages updates.
    Shared dependencies follow FateFlix inputs; the adapter uses its `outPath`.
 1. `integrations/nixflix/default.nix` assembles that source with reviewed
    patches, vendored modules, compatibility modules, plugins and packages.
