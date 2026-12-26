@@ -360,6 +360,7 @@ in
 
             jellyfin = {
               enable = true;
+              apiKey = "test-api-key";
               system.pluginRepositories = lib.mkForce {
                 "Test Repo" = {
                   url = builtins.unsafeDiscardStringContext "file://${toString manifest}";
@@ -410,6 +411,7 @@ in
 
             jellyfin = {
               enable = true;
+              apiKey = "test-api-key";
               system.pluginRepositories = lib.mkForce {
                 "LAPSE Repo" = {
                   url = builtins.unsafeDiscardStringContext "file://${toString manifest}";
