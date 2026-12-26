@@ -262,10 +262,36 @@ class Recovery(unittest.TestCase):
             ("STATE", self.root),
             ("READY", self.ready),
             ("CONFIG", self.config),
+            ("SWITCH_LOCK", self.root / "switch.lock"),
         ]:
             context = patch.object(ops, key, value)
             context.start()
             self.addCleanup(context.stop)
+
+    def test_activation_temporarily_suppresses_recovery_even_when_nas_is_ready(self):
+        (self.ready / "sonarr").touch()
+        with patch.object(ops, "nas_ready", return_value=True), patch.object(
+            ops, "systemctl", return_value=False
+        ) as ctl:
+            with ops.SWITCH_LOCK.open("a") as switch:
+                ops.fcntl.flock(switch, ops.fcntl.LOCK_EX | ops.fcntl.LOCK_NB)
+                ops.recover()
+                ctl.assert_not_called()
+            # An unlocked file remains after a successful NixOS switch.
+            ops.recover()
+            ctl.assert_any_call("start", "--no-block", "sonarr.service")
+
+    def test_switch_starting_during_recovery_does_not_resurrect_a_stopped_app(self):
+        (self.ready / "sonarr").touch()
+        with patch.object(ops, "nas_ready", return_value=True), patch.object(
+            ops, "systemctl", return_value=False
+        ) as ctl, patch.object(ops, "switching", side_effect=[False, False, True]):
+            ops.recover()
+            ctl.assert_any_call("is-active", "--quiet", "sonarr.service")
+            self.assertNotIn(
+                ("start", "--no-block", "sonarr.service"),
+                [c.args for c in ctl.call_args_list],
+            )
 
     def test_active_nas_does_not_skip_failed_app_and_retries_later(self):
         (self.ready / "sonarr").touch()
