@@ -9,11 +9,15 @@
 let
   # Keep the operating-system modules on 26.05. The separate, locked package
   # set carries application releases that have not reached that channel yet.
-  media = import inputs.nixpkgs-media {
+  packageOptions = {
     inherit (pkgs.stdenv.hostPlatform) system;
     config = (import ../../lib/package-policy.nix { inherit lib; }).nixpkgsConfig fateflixPackagePolicy;
   };
-  arr = import ../../lib/arr-packages.nix { inherit pkgs media; };
+  media = import inputs.nixpkgs-media packageOptions;
+  arr = import ../../lib/arr-packages.nix {
+    inherit pkgs media;
+    channel = import inputs.nixpkgs packageOptions;
+  };
 in
 {
   options.fateflix.media.whisparrEros = lib.mkOption {
@@ -44,7 +48,7 @@ in
       plex.package = import ../../pkgs/plex-pass { pkgs = media; };
       whisparr.package =
         if config.fateflix.media.whisparrEros then
-          media.callPackage ../../pkgs/whisparr-eros { }
+          arr.whisparrEros
         else
           pkgs.callPackage ../../pkgs/whisparr { };
       # 3.5.1 updates the bundled Node runtime requirement without changing the

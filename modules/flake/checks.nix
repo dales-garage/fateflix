@@ -10,7 +10,10 @@
     let
       inherit (inputs) self;
       media = import inputs.nixpkgs-media { inherit system; };
-      arr = import ../../lib/arr-packages.nix { inherit pkgs media; };
+      arr = import ../../lib/arr-packages.nix {
+        inherit pkgs media;
+        channel = pkgs;
+      };
       testedModules = {
         imports = [
           (import ../../integrations/nixflix/module.nix {
