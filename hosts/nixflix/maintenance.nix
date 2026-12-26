@@ -8,10 +8,13 @@
     persistent = lib.mkDefault true;
     options = lib.mkDefault "";
   };
+  # Share identical files across retained generations without pruning rollbacks.
   nix.settings = {
+    auto-optimise-store = lib.mkDefault true;
     min-free = lib.mkDefault config.fateflix.storage.capacity.root.critical;
     max-free = lib.mkDefault config.fateflix.storage.capacity.root.warning;
   };
+  services.journald.extraConfig = "SystemMaxUse=1G";
   assertions = [
     {
       assertion = config.nix.gc.options == "";

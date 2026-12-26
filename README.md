@@ -30,8 +30,7 @@ nixflix = {
 ```
 
 NixFlix is a full flake input tracking upstream `main`, pinned by `flake.lock`.
-`nix flake update nixflix` selects the latest upstream main revision; evaluation
-continues to use the reviewed lock until it is updated. Its shared dependencies
+The [Tack updater](docs/dependency-updates.md) proposes new revisions for review. Its shared dependencies
 follow FateFlix's inputs. FateFlix assembles `inputs.nixflix.outPath` with reviewed patches,
 compatibility modules, plugin support and package definitions, then imports the
 resulting NixOS modules into its own host composition.
@@ -59,7 +58,7 @@ source assembly process.
   conversion and remux tooling.
 - **Operations:** monitoring, persistent maintenance holds, backup/recovery
   procedures and optional FreeCORE NAS telemetry.
-- **Reviewed updates:** Renovate, artifact generation and CI feed pull requests;
+- **Reviewed updates:** Tack and Renovate prepare changes for CI and review.
   Comin follows reviewed production changes on `main`.
 
 ## Explore or adapt FateFlix

@@ -15,7 +15,7 @@ in
     package = mkIf cfg.theme.enable (
       pkgs.caddy.withPlugins {
         plugins = [ "github.com/caddyserver/replace-response@v0.0.0-20250618171559-80962887e4c6" ];
-        hash = "sha256-UYoxruoT40vohzihyiFzo386NTLQMndZAX+bJVXvqx0=";
+        hash = "sha256-6/qgwOuhI14l03Aa8i7lqfmGl+2el5rLzsfxagOI+WQ=";
       }
     );
     globalConfig = ''

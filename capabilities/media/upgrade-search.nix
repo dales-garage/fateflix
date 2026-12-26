@@ -22,6 +22,7 @@ let
     builtins.toJSON {
       inherit instances;
       dailyLimit = 50;
+      whisparrPort = ports.whisparr;
       prowlarrPort = ports.prowlarr;
       sabnzbdPort = ports.sabnzbd;
     }
@@ -65,6 +66,41 @@ in
     users.users.nixflix-upgrade-search = {
       isSystemUser = true;
       group = "nixflix-upgrade-search";
+    };
+    systemd.services.nixflix-whisparr-search = lib.mkIf config.fateflix.media.whisparrEros (
+      let
+        base = service false;
+      in
+      base
+      // {
+        description = "Search for one missing Whisparr scene within shared indexer limits";
+        after = base.after ++ [ "whisparr.service" ];
+        unitConfig.ConditionPathExists = map (name: "!/var/lib/nixflix-gitops/holds/${name}") [
+          "all"
+          "whisparr"
+          "prowlarr"
+          "sabnzbd"
+        ];
+        serviceConfig = base.serviceConfig // {
+          ExecStart = "${base.serviceConfig.ExecStart} --whisparr";
+          LoadCredential = [
+            "prowlarr:${credentials}/prowlarr"
+            "sabnzbd:${credentials}/sabnzbd"
+            "whisparr-config:${config.services.whisparr.dataDir}/config.xml"
+          ];
+          StateDirectory = "nixflix-whisparr-search";
+          DynamicUser = true;
+          User = "nixflix-whisparr-search";
+          Group = "nixflix-whisparr-search";
+        };
+      }
+    );
+    systemd.timers.nixflix-whisparr-search = lib.mkIf config.fateflix.media.whisparrEros {
+      wantedBy = [ "timers.target" ];
+      timerConfig = {
+        OnBootSec = "8m";
+        OnUnitInactiveSec = "2h";
+      };
     };
     systemd.services.nixflix-upgrade-search = service false;
     systemd.services.nixflix-upgrade-preview = service true;

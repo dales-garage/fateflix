@@ -1,7 +1,7 @@
 # Playback reliability and recovery
 
 For Whisparr codec preferences, new-import scan/identify, and the separately
-authorized H.264 backfill/conversion queue, see [AV1 import automation](imports.md).
+authorized H.264 backfill/conversion queue, see [HEVC import automation](imports.md).
 For FreeCORE disk/pool alerts to the existing Discord errors channel, see
 [FreeCORE alert installation](freecore-alerts.md).
 

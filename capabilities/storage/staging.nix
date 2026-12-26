@@ -33,11 +33,13 @@ let
       (
         n:
         map (suffix: "${n}-${suffix}") [
-          "config"
+          "setup"
           "rootfolders"
           "mediamanagement"
           "delayprofiles"
           "downloadclients"
+          "releaseprofiles"
+          "importlists"
         ]
       )
       [
@@ -54,6 +56,9 @@ let
       "prowlarr-indexer-proxies"
       "prowlarr-tags"
       "sabnzbd-categories"
+      "prowlarr-notifications"
+      "lidarr-naming"
+      "lidarr-metadataprovider"
       "lidarr-qualityprofiles"
       "lidarr-metadataprofiles"
       "sonarr-metadata"
@@ -157,6 +162,9 @@ in
   })
   // lib.genAttrs automation (_: {
     enable = lib.mkForce false;
+    # Masking a service alone leaves links from upstream readiness targets.
+    wantedBy = lib.mkForce [ ];
+    requiredBy = lib.mkForce [ ];
   })
   //
     lib.genAttrs
@@ -166,6 +174,7 @@ in
       ])
       (_: {
         wantedBy = lib.mkOverride 40 [ ];
+        requiredBy = lib.mkForce [ ];
         serviceConfig.NetworkNamespacePath = lib.mkIf (!production) "/run/netns/nixflix-staging";
       });
   systemd.slices.nixflix-staging.sliceConfig = {

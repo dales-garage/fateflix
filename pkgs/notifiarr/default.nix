@@ -8,18 +8,18 @@ let
   releases = {
     x86_64-linux = {
       arch = "amd64";
-      hash = "sha256-cF+I7ZwAK8nMfkKbI3e8VjZYiZpnWXCQLBUR/ANb4mA=";
+      hash = "sha256-o5GrmcLPgMHodEewssT7HoEBNEtW3CQuZsmOFB8BUWY=";
     };
     aarch64-linux = {
       arch = "arm64";
-      hash = "sha256-Zdo4IPQv1XNjxMjRak3GUxfrvvvB3q4DIiBfCWo5Qw0=";
+      hash = "sha256-17p2/UKZ5B2jRzpT6c8anKUG4t61q+ZWjqhC34gYAjg=";
     };
   };
   release = releases.${stdenvNoCC.hostPlatform.system};
 in
 stdenvNoCC.mkDerivation rec {
   pname = "notifiarr";
-  version = "0.10.0";
+  version = "0.11.0";
   src = fetchurl {
     url = "https://github.com/Notifiarr/notifiarr/releases/download/v${version}/notifiarr.${release.arch}.linux.gz";
     inherit (release) hash;

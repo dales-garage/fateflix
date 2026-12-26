@@ -369,7 +369,10 @@ class Queue:
         require(result["count"] <= 10, "file has too many scene associations")
         return result["scenes"]
 
-    def destination_suffix(self):
+    def target_codec(self, job):
+        return "av1"
+
+    def destination_suffix(self, job):
         return ".mp4"
 
     def finalize(self, job):
@@ -395,9 +398,9 @@ class Queue:
         if exclusion:
             raise Skip(exclusion)
         src = self.host_path(job["path"])
-        dst = src.with_suffix(self.destination_suffix())
+        dst = src.with_suffix(self.destination_suffix(job))
         mp4_path = str(
-            PurePosixPath(job["path"]).with_suffix(self.destination_suffix())
+            PurePosixPath(job["path"]).with_suffix(self.destination_suffix(job))
         )
         if job["phase"] == "pending":
             require(not os.path.lexists(dst), "MP4 destination already exists")
@@ -610,7 +613,7 @@ class Queue:
             target_file = matches[0]
             require(
                 target_file["format"] == "mp4"
-                and target_file["video_codec"] == "av1"
+                and target_file["video_codec"] == self.target_codec(job)
                 and target_file["size"] == job["target"]["st_size"],
                 "Stash metadata does not match the verified MP4",
             )

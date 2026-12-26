@@ -83,14 +83,8 @@ pkgs.testers.runNixOSTest {
     systemd.services.jellyfin.serviceConfig.TimeoutStartSec = lib.mkForce 300;
 
     # Started manually in testScript to reproduce https://github.com/kiriwalawren/nixflix/issues/265.
-    systemd.services.seerr-setup.wantedBy = lib.mkForce [ ];
-    systemd.services.seerr-user-settings.wantedBy = lib.mkForce [ ];
-    systemd.services.seerr-jellyfin.wantedBy = lib.mkForce [ ];
-    systemd.services.seerr-libraries.wantedBy = lib.mkForce [ ];
-    systemd.services.seerr-radarr.wantedBy = lib.mkForce [ ];
-    systemd.services.seerr-sonarr.wantedBy = lib.mkForce [ ];
-    # Upstream Notif now also pulls in seerr-setup; keep the preseed sequence manual.
-    systemd.services.seerr-notifications.wantedBy = lib.mkForce [ ];
+    systemd.targets.seerr-api-ready.wantedBy = lib.mkForce [ ];
+    systemd.targets.seerr-ready.wantedBy = lib.mkForce [ ];
   };
 
   testScript = ''
@@ -135,8 +129,8 @@ pkgs.testers.runNixOSTest {
     machine.succeed("systemctl start seerr-setup.service")
     machine.wait_for_unit("seerr-setup.service", timeout=300)
 
-    machine.succeed("systemctl start seerr-user-settings.service")
-    machine.wait_for_unit("seerr-user-settings.service", timeout=300)
+    machine.succeed("systemctl start seerr-users.service")
+    machine.wait_for_unit("seerr-users.service", timeout=300)
     machine.succeed("systemctl start seerr-jellyfin.service")
     machine.wait_for_unit("seerr-jellyfin.service", timeout=300)
     machine.succeed("systemctl start seerr-libraries.service")

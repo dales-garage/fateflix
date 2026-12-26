@@ -472,13 +472,13 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(rule["matchFileNames"], [".github/workflows/ci.yml"])
         self.assertEqual(rule["allowedVersions"], "/^24\\./")
 
-    def test_renovate_is_the_only_actions_and_lock_update_owner(self):
+    def test_tack_owns_inputs_and_renovate_owns_actions(self):
         self.assertFalse((ROOT / ".github/dependabot.yml").exists())
         self.assertFalse((ROOT / ".github/workflows/upstream-sync.yml").exists())
         config = json.loads((ROOT / "renovate.json").read_text())
         self.assertIn("github-actions", config["enabledManagers"])
-        self.assertIn("nix", config["enabledManagers"])
-        self.assertTrue(config["lockFileMaintenance"]["enabled"])
+        self.assertNotIn("nix", config["enabledManagers"])
+        self.assertFalse(config["lockFileMaintenance"]["enabled"])
         for rule in config["packageRules"]:
             if rule.get("enabled") is False:
                 self.assertNotIn("nixflix", rule.get("matchDepNames", []))
@@ -487,6 +487,8 @@ class WorkflowTests(unittest.TestCase):
         )
         self.assertNotIn("update-pr.py upstream", workflows)
         self.assertIn("update-pr.py extra-dependencies", workflows)
+        self.assertIn("scripts/tack_inputs.py update", workflows)
+        self.assertIn("scripts/tack_inputs.py check", workflows)
 
     def test_media_group_does_not_override_action_runtime_ownership(self):
         config = json.loads((ROOT / "renovate.json").read_text())

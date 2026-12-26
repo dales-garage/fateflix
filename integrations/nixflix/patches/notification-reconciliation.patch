@@ -1,12 +1,23 @@
 --- a/modules/notif/default.nix
 +++ b/modules/notif/default.nix
-@@ -18,0 +19 @@
+@@ -17,4 +17,5 @@
+       builtins.removeAttrs cfg [
+         "extraNotifications"
 +        "pruneUnmanaged"
-@@ -25,0 +27 @@
+         "enable"
+       ]
+@@ -25,6 +26,8 @@
+     "sonarr"
+     "sonarr-anime"
 +    "sonarr-4k"
-@@ -27,0 +30 @@
+     "radarr"
+     "radarr-anime"
 +    "radarr-4k"
-@@ -147,16 +150,18 @@
+     "lidarr"
+     "prowlarr"
+@@ -129,20 +132,22 @@
+
+           # Delete notifications that are not in the configuration
 -          echo "Removing notifications not in configuration..."
 -          echo "$NOTIFICATIONS" | ${pkgs.jq}/bin/jq -r '.[] | @json' | while IFS= read -r notification; do
 -            NOTIFICATION_NAME=$(echo "$notification" | ${pkgs.jq}/bin/jq -r '.name')
@@ -41,41 +52,78 @@
 +              fi
 +            done
 +          ''}
-@@ -208 +213 @@
+
+           ${concatMapStringsSep "\n" (
+@@ -190,8 +195,9 @@
+                 echo "$notification_json" | ${pkgs.jq}/bin/jq \
+                   ${jqSecrets.flagsString} \
 -                  --argjson overrides "$overrides" \
 +                  --slurpfile overrides <(printf '%s' "$overrides") \
-@@ -211 +216,2 @@
+                   --argjson tagIds "$TAG_IDS" \
+                   --argjson enabledTriggers ${escapeShellArg (builtins.toJSON enabledTriggers)} '
 -                    ${optionalString jqSecrets.hasSecrets "($overrides | ${concatStringsSep " | " jqSecrets.assignments}) as $overrides |"}
 +                    $overrides[0] as $overrides
 +                    | ${optionalString jqSecrets.hasSecrets "($overrides | ${concatStringsSep " | " jqSecrets.assignments}) as $overrides |"}
-@@ -371,0 +378 @@
-+        "pruneUnmanaged"
+                     [.fields[].name] as $fieldNames
+                     | . + ($overrides | with_entries(select(.key as $k | $fieldNames | index($k) == null)))
+@@ -357,4 +363,5 @@
+                 "enable"
+                 "extraNotifications"
++                "pruneUnmanaged"
+               ]
+             )
 --- a/modules/notif/options.nix
 +++ b/modules/notif/options.nix
-@@ -31,0 +32,6 @@
+@@ -30,4 +30,10 @@
+           default = true;
+           description = "Whether to enable Notif. When it is disabled, notifications in the Starr services and Seerr are left alone.";
 +        };
 +
 +        pruneUnmanaged = mkOption {
 +          type = types.bool;
 +          default = true;
 +          description = "Delete notifications not declared here. Disable while migrating preserved application state.";
+         };
+
 --- a/modules/notif/lib.nix
 +++ b/modules/notif/lib.nix
-@@ -4,0 +5 @@
+@@ -4,6 +4,8 @@
+     "sonarr"
+     "sonarr-anime"
 +    "sonarr-4k"
-@@ -6,0 +8 @@
+     "radarr"
+     "radarr-anime"
 +    "radarr-4k"
-@@ -158 +160 @@
--  baseService = svc: if svc == "sonarr-anime" then "sonarr" else svc;
-+  baseService = svc: if svc == "sonarr-anime" then "sonarr" else removeSuffix "-4k" svc;
-@@ -164,0 +167,6 @@
+     "lidarr"
+     "prowlarr"
+@@ -175,5 +177,5 @@
+       "radarr"
+     else
+-      svc;
++      removeSuffix "-4k" svc;
+
+   withSonarrAnime =
+@@ -182,4 +184,7 @@
+     // optionalAttrs (perService ? sonarr && !(perService ? "sonarr-anime")) {
+       sonarr-anime = perService.sonarr;
 +    }
 +    // optionalAttrs (perService ? sonarr && !(perService ? "sonarr-4k")) {
 +      sonarr-4k = perService.sonarr;
+     };
+
+@@ -189,4 +194,7 @@
+     // optionalAttrs (perService ? radarr && !(perService ? "radarr-anime")) {
+       radarr-anime = perService.radarr;
 +    }
 +    // optionalAttrs (perService ? radarr && !(perService ? "radarr-4k")) {
 +      radarr-4k = perService.radarr;
+     };
+
 --- a/modules/notif/seerr.nix
 +++ b/modules/notif/seerr.nix
-@@ -22,0 +23 @@
-+        "pruneUnmanaged"
+@@ -21,4 +21,5 @@
+       "enable"
+       "extraNotifications"
++      "pruneUnmanaged"
+     ]
+   );

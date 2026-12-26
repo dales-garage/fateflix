@@ -1,6 +1,40 @@
 # Dependencies beyond Renovate
 
-Run these from a Git checkout on the NixFlix VM:
+## Nix inputs
+
+Tack owns every input in `.tack/pins.toml`, including Comin's transitive
+flake-compat dependency. The reviewed lock starts with the deployed revisions.
+Nix and Comin consume the equivalent `flake.lock`. CI compares both locks and
+checks source identities, fixed policy revisions and shared dependencies.
+
+In a clean checkout, run the updater with the repository's pinned Tack.
+
+```console
+python3 scripts/tack_inputs.py check
+nix shell --inputs-from . nixpkgs#tack --command python3 scripts/tack_inputs.py update
+git diff
+```
+
+Append pin names to update only selected inputs. The wrapper runs Tack
+in isolation, copies revision data into the existing flake graph, refreshes
+derived artifacts and verifies Nix can read the result without changing it.
+If regeneration fails, keep the change out of production until both locks,
+generated files and CI agree. Changing a source or channel also requires
+updating the flake declarations and the corresponding Tack declaration.
+
+The **Update Nix inputs with Tack** workflow runs Sunday at 11:15 UTC
+for `--batch system` and 11:45 UTC for `--batch nixflix`. The two batches
+cover all pins. Upstream NixFlix has a separate PR because its source patches
+can require manual rebasing. The workflow also supports dispatch from main.
+It skips a batch that already has an open PR. A read-only job
+resolves inputs, then a separate publisher limits the patch to both locks,
+the artifact fingerprint and generated Caddy and Navidrome files. It opens
+a review PR and dispatches CI. Renovate's Nix manager and lock maintenance
+are disabled.
+
+## Supplemental updates
+
+Run these from a Git checkout on the NixFlix VM.
 
 ```console
 nix run .#update-extra-dependencies -- audit
@@ -26,14 +60,14 @@ CI rejects newly discovered literal pins or manifest entries without ownership.
 
 | Dependency | Update mechanism |
 | --- | --- |
-| Native services, kernel patches, Python/Node libraries, build and documentation tools | Renovate refreshes the three Nixpkgs locks; host release channel, kernel series and interpreter compatibility remain reviewed choices |
+| Native services, kernel patches, Python/Node libraries, build and documentation tools | Tack refreshes the three Nixpkgs locks. Host release channel, kernel series and interpreter compatibility remain reviewed choices |
 | Plex Media Server | The supplemental updater verifies both Linux pins from the authenticated Plex Pass feed |
 | Notifiarr, Maintainerr, Whisparr v2, Caddy replace-response | Renovate discovers versions/commits; the trusted artifact helper generates source and dependency hashes |
 | Mylar3 and Stash | Renovate discovers container digests in `hosts/nixflix/containers.json` |
 | Apprise | Supplemental refresh resolves `docker.io/caronc/apprise:latest`, requires Linux amd64 and pins the registry's top-level digest |
 | Jellyfin plugin catalog | Supplemental refresh uses the existing ABI-aware source aggregator and verified download hashes |
 | Navidrome generated plugin options | Existing artifact helper regenerates from the selected Nixpkgs plugin bundles when that lock changes |
-| Other flake inputs, including upstream NixFlix and documentation theme | Renovate lock maintenance and trusted artifact fingerprint refresh; no parallel upstream publisher |
+| Other flake inputs, including upstream NixFlix and documentation theme | Tack and the artifact helper |
 | TRaSH Guides and Recyclarr templates | Deliberate policy pins; automatic refresh excluded |
 | Seerr 3.5.1 fallback | Minimum compatibility override; newer `nixpkgs-media` Seerr supersedes it automatically, removal/change requires review |
 | Vendored plugin implementations and source list | Deliberate source snapshot with checked provenance; never overwritten by catalog refresh |
@@ -72,7 +106,7 @@ download URLs and SHA-256 hashes.
 ## Automatic hook
 
 `update-packages.yml` runs supplemental discovery after a same-repository
-Renovate package/lock/container PR is merged into `main`. The merged-event job
+Renovate package or container PR is merged into `main`. The merged-event job
 checks out trusted `main`; it never executes the PR head. Closing an unmerged PR
 does not trigger discovery. Existing pre-merge artifact generation stays separate.
 

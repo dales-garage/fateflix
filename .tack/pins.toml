@@ -1,0 +1,73 @@
+# Tack resolves input revisions. Nix and Comin consume the synchronized flake.lock.
+[inputs.comin]
+url = "github:nlewo/comin"
+
+[inputs.comin.follows]
+nixpkgs = "nixpkgs-host"
+treefmt-nix = "treefmt-nix"
+flake-compat = "flake-compat"
+
+# Comin's transitive input is also locked by Tack.
+[inputs.flake-compat]
+url = "github:NixOS/flake-compat"
+type = "fetch"
+
+[inputs.den]
+url = "github:denful/den"
+
+[inputs.flake-file]
+url = "github:denful/flake-file"
+
+[inputs.flake-parts]
+url = "github:hercules-ci/flake-parts"
+
+[inputs.flake-parts.follows]
+nixpkgs-lib = "nixpkgs"
+
+[inputs.import-tree]
+url = "github:vic/import-tree"
+
+[inputs.mkdocs-catppuccin]
+url = "github:ruslanlap/mkdocs-catppuccin"
+type = "fetch"
+
+[inputs.nixflix]
+url = "github:kiriwalawren/nixflix/main"
+
+[inputs.nixflix.follows]
+mkdocs-catppuccin = "mkdocs-catppuccin"
+nixpkgs = "nixpkgs"
+treefmt-nix = "treefmt-nix"
+vpn-confinement = "vpn-confinement"
+
+[inputs.nixpkgs]
+url = "github:NixOS/nixpkgs/nixos-unstable"
+
+[inputs.nixpkgs-host]
+url = "github:NixOS/nixpkgs/nixos-26.05"
+
+[inputs.nixpkgs-media]
+url = "github:NixOS/nixpkgs/master"
+
+[inputs.quadlet-nix]
+url = "github:mirkolenz/quadlet-nix/v1"
+
+[inputs.quadlet-nix.follows]
+flake-parts = "flake-parts"
+
+[inputs.recyclarr-templates]
+url = "github:recyclarr/config-templates/89eebadd429952069182a22930af4d768cacda36"
+type = "fetch"
+
+[inputs.trash-guides]
+url = "github:TRaSH-Guides/Guides/83934a3e72b1950bffe14ca2ce743ce3de6b6b93"
+type = "fetch"
+
+[inputs.treefmt-nix]
+url = "github:numtide/treefmt-nix"
+
+[inputs.treefmt-nix.follows]
+nixpkgs = "nixpkgs"
+
+[inputs.vpn-confinement]
+url = "github:Maroka-chan/VPN-Confinement"

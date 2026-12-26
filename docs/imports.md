@@ -1,19 +1,35 @@
-# Whisparr imports and AV1 conversion
+# Whisparr imports and HEVC conversion
 
-Whisparr prefers releases labelled HEVC/x265/H.265 or AV1/AV01 using two managed
-custom formats, each scored 100 in existing profiles. H.264 retains its fallback
-eligibility. Quality ordering, unrelated custom-format scores, minimum scores,
-upgrade cutoffs and upgrade enablement are preserved. Codec preferences apply
-within Whisparr's existing quality ranking and depend on release-title labels.
-The unrelated old `Custom_HEVC_x265` format is preserved; it was a language rule
-with a zero score rather than an effective codec preference.
-The bounded reconciliation waits up to two minutes for Whisparr's API during
-startup and retries every five minutes after completion or failure.
+Production Whisparr Eros scores MP4 releases by their title labels. AV1
+receives 3000 points, HEVC 2000, H.264 1000 and other MP4s 500. These
+download preferences are separate from the HEVC output format for H.264
+conversions. The v2 fallback gives HEVC and AV1 100 points each.
+Reconciliation preserves quality ordering, upgrade settings and unrelated
+format scores. It waits up to two minutes for the API and runs every five
+minutes.
+
+## Missing scenes on Eros
+
+The production `nixflix-whisparr-search` timer asks Whisparr to search for one
+available, monitored, missing scene every two hours. It uses Eros's automatic
+Newznab routes through Prowlarr, independently of autobrr. Native RSS settings,
+quality decisions and other applications' feeds are unchanged. Attempts are
+reserved before sending, limited to 12 per rolling day and spaced by at least
+30 days per scene. A search can cause several provider requests.
+
+The timer requires the expected loopback routes, daily Prowlarr limits and
+rolling usage for every participating indexer. It includes RSS, authentication
+and grabs in its request estimate, reserves 50 more requests and stops at half
+the local query budget or three quarters of the grab budget including one
+more grab. Provider backoff, an active search, a nonempty Whisparr queue
+or an unhealthy downloader also defer work. These checks only see traffic
+recorded by this Prowlarr instance. Review decisions with
+`sudo journalctl -u nixflix-whisparr-search`.
 
 ## New imports
 
-The managed Custom Script connection uses Whisparr v2's `Download` event and
-episode-file/series IDs. It atomically writes a private local event and returns;
+The managed Custom Script connection uses the `Download` event and movie-file
+and movie IDs on Eros, or episode-file and series IDs on v2. It atomically writes a private local event and returns;
 it never encodes media or contacts Stash from Whisparr's import process. Test
 events are harmless. Other notification connections remain unchanged.
 
@@ -49,16 +65,18 @@ second conversion of the same managed file.
 ## Encoding and validation
 
 One file is converted at a time. New imports have priority over backfill. The
-worker can run at any time, capped at **150% CPU** (one and a half vCPUs), two
-SVT logical processors, low CPU/I/O priority, 3 GiB RAM, and no swap. Commands
+worker can run at any time, capped at **150% CPU** (one and a half vCPUs), a bounded
+x265 thread pool, low CPU/I/O priority, 3 GiB RAM, and no swap. Commands
 have six-hour bounds and an invocation has an eighteen-hour limit. A worker
 blocked in the kernel keeps its lock through inherited child descriptors; do
 not force-unmount the share or launch extra workers to bypass it.
 
-Output matches the working scene 1902's format: AV1 Main, 10-bit 4:2:0 and a
-fast-start MP4. Balanced settings are SVT-AV1 CRF 28 and preset 8. The original
-CRF and preset were unavailable in scene 1902's metadata. New encodes request
-independently seekable keyframes about every two seconds using source timestamps.
+New H.264 conversions use x265 Main 10, 10-bit 4:2:0, CRF 24 and the
+`veryfast` preset. The fast-start MP4 uses the `hvc1` sample entry, closed GOPs
+and forced IDR frames about every two seconds for seeking in Stash on iPhone.
+The worker verifies the tag before publication. Existing HEVC and AV1 files
+are left alone. Jobs already encoding or publishing AV1 before this change
+finish with their original codec and filename.
 The interval is configured with `fateflix.processing.conversion.keyframeIntervalSeconds`.
 Dimensions, frame timing and known colour/aspect metadata are preserved.
 AAC audio is copied; other audio
@@ -71,12 +89,12 @@ Before publication the worker checks all stream/track layout and chapter
 metadata, video dimensions/presentation metadata, duration, a complete output
 decode and exact decoded video frame count. Copied AAC packets must retain their
 SHA-256 hashes. It verifies source identity, syncs the output, preserves ownership
-and permissions, and publishes `<original-name>.av1.mp4` without overwriting an
+and permissions, and publishes `<original-name>.hevc.mp4` without overwriting an
 existing file. A 500 GiB free-space reserve plus temporary-output headroom is
 required; output size is bounded to prevent an unlimited temporary file.
 
 The encoder uses the source video clock for variable frame timing. A timestamp
-failure or invalid AV1 output can trigger one low-delay retry. A short overrun
+failure or invalid encoded output can trigger one low-delay retry. A short overrun
 on MP4 input with AAC can also trigger a bounded trim. A retry must pass strict
 decode, frame timing and audio checks before publication. If CIFS reassigns an
 inode, the worker requires the recorded whole-file checksum to match. It checks
@@ -85,9 +103,9 @@ refreshed modification time only across its own journalled rename.
 
 The original Stash scene is preserved using the same journalled association,
 primary-file selection and pHash transfer used by the verified remux queue.
-After the AV1 becomes primary, the worker moves the original to a hidden
+After the MP4 becomes primary, the worker moves the original to a hidden
 `.nixflix-remux-*.original` file beside the media. It clears the obsolete Stash
-file reference, performs a targeted scan, confirms the AV1 path in Whisparr for
+file reference, performs a targeted scan, confirms the MP4 path in Whisparr for
 managed imports, and runs Identify for the preserved scene. The original stays
 at its library path if media validation fails. It stays in the hidden file if
 the final checks fail, and is removed only after they pass.
@@ -101,8 +119,8 @@ sudo systemctl stop nixflix-import-worker
 sudo systemctl stop nixflix-import-worker.timer
 ```
 
-Events and jobs are private under `/var/lib/nixflix-imports-inbox` and
-`/var/lib/nixflix-imports`. FFmpeg logs are private alongside the jobs. CLI status
+Eros keeps events and jobs under `/var/lib/nixflix-eros-imports-inbox` and
+`/var/lib/nixflix-eros-imports`. The older v2 directories omit `eros-`. FFmpeg logs are private alongside the jobs. CLI status
 and normal worker logs show IDs, phases and counts rather than media titles or
 credentials. Review skipped jobs locally; do not reset their state to completed.
 

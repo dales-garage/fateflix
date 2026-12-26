@@ -11,7 +11,7 @@ testing only, has Comin disabled, and is not a separate staging VM.
 Install the [Mend Renovate GitHub App](https://github.com/apps/renovate) for this
 repository only. App installation requires the repository owner's browser login;
 repository configuration alone cannot install it. `renovate.json` explicitly
-enables fork processing and the Nix manager.
+enables fork processing. Tack owns Nix inputs, so Renovate's Nix manager is disabled.
 
 Protect `main` with the `CI required` check, strict/up-to-date status checks,
 required PRs (zero additional approving reviews for this single-owner repo),
@@ -47,23 +47,21 @@ actually ran successfully.
 
 | Group | Updates | Owner |
 | --- | --- | --- |
-| System dependencies | Flake lock revisions, Caddy replace-response commit/hash, Navidrome generated plugin options | Renovate plus artifact helper |
+| System dependencies | Nix inputs and derived Caddy and Navidrome artifacts | Tack and the artifact helper |
 | Media applications | Mylar3/Stash digests, Maintainerr, Notifiarr and Whisparr v2 | Renovate plus artifact helper |
 | Supplemental dependencies | Apprise digest and ABI-aware Jellyfin catalog | Post-Renovate-merge hook; scheduled/manual fallback |
 | CI tooling | GitHub Actions and runtime versions recognized by that manager | Renovate |
 | Major upgrades | Explicit major releases stay in separate PRs | Renovate; manual review |
-| Upstream nixflix | Reviewed `nixflix` input lock updates and synchronized artifact fingerprint | Renovate lock-file maintenance plus artifact helper |
+| Upstream nixflix | Reviewed `nixflix` input lock updates and synchronized artifact fingerprint | Tack and the artifact helper |
 | TRaSH/Recyclarr policy and NixOS release channel | Deliberate policy/release changes | Owner; excluded from automatic upgrades |
 
-Renovate is the sole automated owner of GitHub Actions and flake lock updates.
-There is no parallel Dependabot configuration or scheduled upstream lock writer.
-The ABI-aware supplemental updater below remains intentionally separate.
+Tack owns Nix input updates. The [input workflow](dependency-updates.md)
+keeps both lock files together in each PR. The patched NixFlix input gets its own PR. Renovate still updates GitHub
+Actions, CI tools, the Caddy plugin commit and application pins.
 
 Renovate allows one active branch/PR at a time, with a daily 06:00–10:59
-America/Chicago window. A subsequent bot run can open the next group after a
-merge; merges remain manual. Weekly flake lock maintenance runs on Sunday in
-that window. Grouping reduces repeated rebases; unrelated main changes can still
-require a group to rebase. Security alerts may bypass Renovate's regular PR limit.
+America/Chicago window. Merges remain manual. Security alerts may bypass
+Renovate's regular PR limit.
 
 Renovate owns package discovery through `.github/package-versions.json`:
 Notifiarr and Maintainerr use stable GitHub releases; Caddy's replace-response
@@ -117,21 +115,10 @@ is outside Renovate's PR counter; a later bot run can still open its own PR.
 See [dependency coverage and supplemental updates](dependency-updates.md) for the
 inventory, intentional exclusions and `nix run .#update-extra-dependencies`.
 
-Historical container pins and disabled Apprise are excluded. TRaSH/Recyclarr
-policy URLs stay pinned to reviewed revisions in `modules/flake/inputs.nix`
-and the generated `flake.nix`: disabling a package
-rule alone does not stop lock maintenance advancing an unpinned input. Nix digest
-pinning stays disabled for branch-only flake URLs; the lock file supplies pins.
-The host stays on NixOS 26.05. Optional Jellyfin/Navidrome modules remain maintained
-without enabling them on production. Use the targeted or supplemental updater
-instead of the retired bulk update wrapper.
-
-Upstream lock updates arrive in Renovate system-dependency PRs. The trusted
-artifact helper refreshes the fingerprint before CI accepts the change. Adapter
-patch failures stop evaluation and must be resolved in the PR. Manual upstream
-updates must use the local artifact refresh command above; the retired
-`update-pr.py upstream` publisher is no longer accepted. Existing upstream/fallback
-PRs are left untouched. Check policy pins and workflows during upstream review.
+The TRaSH and Recyclarr revisions stay fixed in the flake declarations
+and Tack. The host tracks NixOS 26.05. Changes to those choices require
+a separate policy review. The Tack workflow regenerates affected artifacts
+before opening a PR. Resolve adapter patch failures before merging.
 Actions uses `GITHUB_TOKEN`, not a PAT or production credentials;
 token-created commits explicitly dispatch `ci.yml` to run CI automatically. GitHub
 also creates a separate approval-held `pull_request` run for bot-created PRs.

@@ -5,7 +5,7 @@
   ],
   "forkProcessing": "enabled",
   "nix": {
-    "enabled": true
+    "enabled": false
   },
   "timezone": "America/Chicago",
   "schedule": [
@@ -20,50 +20,14 @@
     "main"
   ],
   "enabledManagers": [
-    "nix",
     "github-actions",
     "custom.regex",
     "pip_requirements"
   ],
   "lockFileMaintenance": {
-    "enabled": true,
-    "schedule": [
-      "* 6-10 * * 0"
-    ],
-    "groupName": "System dependencies",
-    "groupSlug": "system-dependencies"
+    "enabled": false
   },
   "packageRules": [
-    {
-      "description": "Refresh branch-tracking flakes through lock-file maintenance; do not rewrite channel URLs with digests",
-      "matchManagers": [
-        "nix"
-      ],
-      "groupName": "System dependencies",
-      "pinDigests": false,
-      "groupSlug": "system-dependencies"
-    },
-    {
-      "description": "Media policy data needs a deliberate manual update",
-      "matchManagers": [
-        "nix"
-      ],
-      "matchDepNames": [
-        "trash-guides",
-        "recyclarr-templates"
-      ],
-      "enabled": false
-    },
-    {
-      "description": "Keep the host on its existing NixOS release",
-      "matchManagers": [
-        "nix"
-      ],
-      "matchDepNames": [
-        "nixpkgs-host"
-      ],
-      "allowedVersions": "/^nixos-26\\.05$/"
-    },
     {
       "matchManagers": [
         "github-actions"
@@ -116,12 +80,6 @@
         "major"
       ],
       "groupName": null
-    },
-    {
-      "matchUpdateTypes": [
-        "lockFileMaintenance"
-      ],
-      "prPriority": 10
     }
   ],
   "customManagers": [

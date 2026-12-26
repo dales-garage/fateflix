@@ -59,7 +59,7 @@ separate from deployment.
 
 FateFlix declares `inputs.nixflix` as a full flake input tracking
 `github:kiriwalawren/nixflix/main`. `flake.lock` pins the revision, and
-`nix flake update nixflix` refreshes it from upstream main. Shared dependencies
+[Tack](../dependency-updates.md) refreshes it from upstream main. Shared dependencies
 follow FateFlix inputs. The integration assembles its `outPath` with local
 patches and overlays before composing the appliance.
 

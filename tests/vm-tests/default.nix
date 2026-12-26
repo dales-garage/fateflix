@@ -24,6 +24,8 @@ let
             # Concurrent Arr migrations can flood the emulated serial console and
             # stall the guest kernel. Retain full logs in the journal, forwarding
             # only warnings to the console across all VM integration tests.
+            # Avoid a watchdog reset if the emulated serial console stalls.
+            boot.blacklistedKernelModules = [ "iTCO_wdt" ];
             services.journald.settings.Journal.MaxLevelConsole = lib.mkForce "warning";
           };
         }

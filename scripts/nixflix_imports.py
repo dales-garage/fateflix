@@ -1,4 +1,4 @@
-"""Durable Whisparr intake and verified H.264-to-AV1 Stash replacements."""
+"""Durable Whisparr intake and verified H.264-to-HEVC Stash replacements."""
 
 import argparse
 from contextlib import contextmanager
@@ -204,8 +204,14 @@ class Imports(media.Queue):
         job.update(changes, updated=time.time())
         media.atomic_json(self.jobs / (job["key"] + ".json"), job)
 
-    def destination_suffix(self):
-        return ".av1.mp4"
+    def target_codec(self, job):
+        # Journals already encoding or publishing before the migration use AV1.
+        codec = job.get("target_codec", "av1")
+        media.require(codec in {"hevc", "av1"}, "unknown journal codec")
+        return codec
+
+    def destination_suffix(self, job):
+        return "." + self.target_codec(job) + ".mp4"
 
     def scenes_for_path(self, path):
         scenes = super().scenes_for_path(path)
@@ -671,9 +677,10 @@ class Imports(media.Queue):
                 < self.cfg["reserveBytes"] + 2 * sig["st_size"]
             ):
                 raise media.Halt("insufficient free space above reserve")
+            job["target_codec"] = "hevc"
             media.require(
-                not os.path.lexists(src.with_suffix(self.destination_suffix())),
-                "AV1 destination already exists",
+                not os.path.lexists(src.with_suffix(self.destination_suffix(job))),
+                "HEVC destination already exists",
             )
             partial = src.parent / (
                 ".nixflix-remux-" + job["id"] + "-" + uuid.uuid4().hex + ".part"
@@ -738,6 +745,33 @@ class Imports(media.Queue):
         scale = time_base.denominator
         repair = job.get("timing_repair", False)
         keyframe_interval = self.cfg.get("keyframeIntervalSeconds", 2)
+        if self.target_codec(job) == "hevc":
+            params = "pools=2:frame-threads=2:open-gop=0:repeat-headers=0"
+            encoder = [
+                "-c:v",
+                "libx265",
+                "-tag:v",
+                "hvc1",
+                "-forced-idr",
+                "1",
+                "-x265-params",
+                params + (":bframes=0" if repair else ""),
+                "-crf",
+                str(self.cfg["crf"]),
+                "-preset",
+                self.cfg["preset"],
+            ]
+        else:
+            encoder = [
+                "-c:v",
+                "libsvtav1",
+                "-svtav1-params",
+                "lp=2:pred-struct=1" if repair else "lp=2",
+                "-crf",
+                "28",
+                "-preset",
+                "8",
+            ]
         args = [
             self.cfg["ffmpeg"],
             "-hide_banner",
@@ -756,18 +790,11 @@ class Imports(media.Queue):
             "0",
             "-map_chapters",
             "0",
-            "-c:v",
-            "libsvtav1",
-            "-crf",
-            str(self.cfg["crf"]),
-            "-preset",
-            str(self.cfg["preset"]),
+            *encoder,
             "-pix_fmt",
             "yuv420p10le",
             "-threads",
             "2",
-            "-svtav1-params",
-            "lp=2:pred-struct=1" if repair else "lp=2",
             "-flags:v",
             "+cgop",
             "-force_key_frames:v",
@@ -826,15 +853,25 @@ class Imports(media.Queue):
         self.check_file(job, src, "source", "source changed during encoding")
         target = media.signature(partial)
         original, converted = job["probe"], self.probe(partial, job)
+        codec = self.target_codec(job)
         expected = deepcopy(original)
         for stream in expected["streams"]:
             if stream["codec_type"] == "video":
-                stream.update(codec_name="av1", profile="Main", pix_fmt="yuv420p10le")
+                stream.update(
+                    codec_name=codec,
+                    profile="Main 10" if codec == "hevc" else "Main",
+                    pix_fmt="yuv420p10le",
+                )
             elif stream["codec_name"] != "aac":
                 stream.update(codec_name="aac", profile="LC")
         media.verify_layout(expected, converted)
         old_video = next(s for s in original["streams"] if s["codec_type"] == "video")
         new_video = next(s for s in converted["streams"] if s["codec_type"] == "video")
+        if codec == "hevc":
+            media.require(
+                new_video.get("codec_tag_string") == "hvc1",
+                "HEVC sample entry must be hvc1",
+            )
         for key in (
             "sample_aspect_ratio",
             "color_range",
@@ -897,7 +934,7 @@ class Imports(media.Queue):
                     "-threads",
                     "2",
                     "-c:v",
-                    "libdav1d",
+                    "hevc" if codec == "hevc" else "libdav1d",
                     "-i",
                     str(partial),
                     "-map",
@@ -916,8 +953,12 @@ class Imports(media.Queue):
                 output=True,
             )
         except media.CommandError as error:
-            if "libdav1d" in error.diagnostics and "Invalid data" in error.diagnostics:
-                raise RetryConversion("strict decoder rejected encoded AV1") from error
+            if "Invalid data" in error.diagnostics and (
+                "libdav1d" in error.diagnostics or "hevc" in error.diagnostics
+            ):
+                raise RetryConversion(
+                    "strict decoder rejected encoded video"
+                ) from error
             raise
         counts = re.findall(r"^frame=([0-9]+)$", decoded, re.M)
         media.require(
@@ -1007,7 +1048,9 @@ class Imports(media.Queue):
             )
 
     def finalize(self, job):
-        target = str(PurePosixPath(job["path"]).with_suffix(self.destination_suffix()))
+        target = str(
+            PurePosixPath(job["path"]).with_suffix(self.destination_suffix(job))
+        )
         self.scan(job, target, "final_scan")
         if job.get("series_id") and not job.get("whisparr_rescan_done"):
             if not job.get("whisparr_rescan_id"):
@@ -1041,7 +1084,7 @@ class Imports(media.Queue):
                     if len(matches) != 1:
                         self.save(job, whisparr_rescan_id=None)
                         raise media.Halt(
-                            "Whisparr has not registered the AV1 replacement"
+                            "Whisparr has not registered the MP4 replacement"
                         )
                     self.save(job, whisparr_rescan_done=True)
                     break

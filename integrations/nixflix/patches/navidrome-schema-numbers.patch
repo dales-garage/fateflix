@@ -1,0 +1,18 @@
+--- a/schemaToOptions.nix
++++ b/schemaToOptions.nix
+@@ -10,5 +10,5 @@
+     if schema.type or null == "string" then
+       ""
+-    else if schema.type or null == "integer" then
++    else if builtins.elem (schema.type or null) [ "integer" "number" ] then
+       0
+     else if schema.type or null == "boolean" then
+@@ -65,4 +65,8 @@
+     else if schema.type or null == "integer" then
+       "lib.types.int"
++    else if schema.type or null == "number" && schema ? minimum && schema ? maximum then
++      "(lib.types.numbers.between (${toNix schema.minimum}) (${toNix schema.maximum}))"
++    else if schema.type or null == "number" then
++      "lib.types.number"
+     else if schema.type or null == "boolean" then
+       "lib.types.bool"
