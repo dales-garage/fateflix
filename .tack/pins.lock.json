@@ -21,9 +21,9 @@
     "type": "github",
     "owner": "nlewo",
     "repo": "comin",
-    "rev": "1e11d43fec235134ad901cac8fcf37b2af93d5e6",
-    "narHash": "sha256-xKbQFzJpUGtlVhS/la/jChXPnnI6QB93mEfYzIt+Q+A=",
-    "lastModified": 1797920043,
+    "rev": "01fdfa1f2c334d93672f0862a067b5ebde0e7fce",
+    "narHash": "sha256-LZqJp0cBJNj6CBz3omD1ndjRiIogzhuDefSokInuZqU=",
+    "lastModified": 1798275092,
     "public": true
   },
   "den": {
@@ -113,9 +113,9 @@
     "type": "github",
     "owner": "NixOS",
     "repo": "nixpkgs",
-    "rev": "a0be47a3a2cc692f58a653e18ff5562a7304fede",
-    "narHash": "sha256-7XQft24MoMe+dg2oHpIdUoVsAbcbTQLuY/ePcekr6S4=",
-    "lastModified": 1798271743,
+    "rev": "f617b5de9ff3dc3096d3c9bd7e52910affdea0a0",
+    "narHash": "sha256-Bixagpc0xZvi+Avpbxp+OZPWnasVt6o5HS0Lrm6k3MQ=",
+    "lastModified": 1798308392,
     "public": true
   },
   "quadlet-nix": {
