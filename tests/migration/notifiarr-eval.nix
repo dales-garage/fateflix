@@ -9,7 +9,8 @@ let
   unit = cfg.systemd.services.notifiarr;
   quadlets = cfg.virtualisation.quadlet.containers;
   pilot = "containers/systemd/seerrng-pilot.container.d/90-image.conf";
-  pilotImage = builtins.head cfg.systemd.services.seerrng-pilot.restartTriggers;
+  pilotUnit = cfg.systemd.services.nixflix-seerrng-image;
+  pilotImage = builtins.head pilotUnit.restartTriggers;
   addOns = [
     "kavita"
     "komga"
@@ -99,8 +100,14 @@ assert !(staging.config.virtualisation.quadlet.containers ? podman-tracearr);
 assert !(staging.config.virtualisation.quadlet.containers ? podman-tracearr-alerts);
 assert !(staging.config.virtualisation.quadlet.containers ? podman-ryot);
 assert !(staging.config.environment.etc ? ${pilot});
-assert cfg.systemd.services.seerrng-pilot.overrideStrategy == "asDropin";
-assert cfg.systemd.services.seerrng-pilot.wantedBy == [ ];
+assert !(staging.config.systemd.services ? nixflix-seerrng-image);
+assert !(cfg.systemd.services ? seerrng-pilot);
+assert pilotUnit.serviceConfig.RemainAfterExit;
+assert builtins.elem "multi-user.target" pilotUnit.wantedBy;
+assert builtins.elem "seerrng-pilot.service" pilotUnit.after;
+assert !(builtins.elem "seerrng-pilot.service" (pilotUnit.wants ++ pilotUnit.requires));
+assert pkgs.lib.hasInfix "try-restart seerrng-pilot.service" pilotUnit.script;
+assert pkgs.lib.hasInfix pilotImage pilotUnit.script;
 assert builtins.match "ghcr[.]io/snapetech-org/seerrng@sha256:[a-f0-9]{64}" pilotImage != null;
 assert cfg.environment.etc.${pilot}.text == "[Container]\nImage=${pilotImage}\n";
 assert quadlets.podman-tracearr.containerConfig.PublishPort == [ "127.0.0.1:3100:3000" ];
@@ -124,6 +131,32 @@ assert builtins.all
 assert quadlets.podman-kometa.serviceConfig.Type == "oneshot";
 assert cfg.systemd.timers.podman-kometa.timerConfig.OnCalendar == "*-*-* 04:30:00 America/Chicago";
 pkgs.runCommand "notifiarr-eval" { nativeBuildInputs = [ pkgs.nodejs_24 ]; } ''
+  # Exercise the actual reconciliation script without a running pilot or Podman.
+  systemctl() {
+    case "$*" in
+      "is-active --quiet seerrng-pilot.service") test "$state" = active ;;
+      "--no-block try-restart seerrng-pilot.service") echo restart >> requests ;;
+      *) exit 1 ;;
+    esac
+  }
+  podman() {
+    test "$state" = active
+    echo "$live"
+  }
+  reconcile() {
+    ${pilotUnit.script}
+  }
+  state=inactive
+  live=older
+  reconcile
+  state=active
+  live=${pkgs.lib.escapeShellArg pilotImage}
+  reconcile
+  test ! -e requests
+  live=older
+  reconcile
+  test "$(cat requests)" = restart
+
   mkdir -p scripts tests/migration
   cp ${../../scripts/tracearr-alert-relay.mjs} scripts/tracearr-alert-relay.mjs
   cp ${./tracearr-alert-relay.test.mjs} tests/migration/tracearr-alert-relay.test.mjs

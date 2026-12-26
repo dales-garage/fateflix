@@ -123,14 +123,39 @@ in
   config = lib.mkMerge [
     (lib.mkIf production {
       # The local Quadlet owns the optional pilot's mounts, port and startup.
-      # Without its base file these drop-ins do not create a new service.
+      # The image override cannot start a pilot without its local base file.
       environment.etc."containers/systemd/seerrng-pilot.container.d/90-image.conf".text = ''
         [Container]
         Image=${images.seerrng-pilot}
       '';
-      systemd.services.seerrng-pilot = {
-        overrideStrategy = "asDropin";
+      # NixOS skips generator-owned units when comparing configurations.
+      # An ordinary unit can reconcile the pilot after the generator reloads.
+      systemd.services.nixflix-seerrng-image = {
+        description = "Apply the reviewed image to an active SeerrNG pilot";
+        wantedBy = [ "multi-user.target" ];
+        after = [ "seerrng-pilot.service" ];
+        unitConfig.ConditionPathExists = [
+          "/etc/containers/systemd/seerrng-pilot.container"
+          readersRunning
+        ];
         restartTriggers = [ images.seerrng-pilot ];
+        serviceConfig = {
+          Type = "oneshot";
+          RemainAfterExit = true;
+          TimeoutStartSec = "30s";
+        };
+        path = [
+          pkgs.systemd
+          config.virtualisation.podman.package
+        ];
+        script = ''
+          if systemctl is-active --quiet seerrng-pilot.service; then
+            running=$(podman container inspect --format '{{.ImageName}}' seerrng-pilot)
+            if [ "$running" != ${lib.escapeShellArg images.seerrng-pilot} ]; then
+              systemctl --no-block try-restart seerrng-pilot.service
+            fi
+          fi
+        '';
       };
     })
 
