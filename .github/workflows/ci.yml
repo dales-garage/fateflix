@@ -106,7 +106,7 @@ jobs:
           # Keep this Node version within Renovate's supported range.
           node-version: '24.24.0'
       # renovate: datasource=npm depName=renovate
-      - run: npx --yes --package renovate@45.54.3 renovate-config-validator --strict renovate.json
+      - run: npx --yes --package renovate@45.54.6 renovate-config-validator --strict renovate.json
 
   checks:
     name: ${{ matrix.name }}
