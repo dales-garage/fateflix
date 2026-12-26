@@ -73,12 +73,17 @@ media group for review. Jellyfin's plugin versions use upstream ABI metadata,
 not application-wide semantic versioning; refreshing the catalog does not enable
 plugins or change the independently pinned test/example selections.
 
-The hosted Renovate app cannot run our Nix hash-generation scripts. On its PRs,
+The hosted Renovate app cannot run our Nix hash-generation scripts. When CI
+is requested on a `renovate/**` branch, a read-only `workflow_run` job checks
+the actor and matches the branch and commit to an open same-repository Renovate
+PR targeting `main`. This works without enabling `pull_request_target`.
 `update-packages.yml` runs reviewed **base-branch** scripts with read-only
-permissions, importing only validated version and lock JSON from the candidate.
-It regenerates Notifiarr's architecture hashes, Maintainerr's source/Yarn hashes,
-and Caddy's plugin hash as needed. A nixpkgs revision change also regenerates
-Navidrome options and Caddy's hash. The supplemental workflow refreshes the Jellyfin
+permissions. The generator rechecks the PR head and reads package and container
+data only. It updates hashes for Notifiarr, Whisparr, Maintainerr and Caddy
+as needed. To retry an artifact failure on an unchanged PR, rerun
+**Update artifacts** on GitHub. Tack owns the flake lock and regenerates
+Navidrome options and Caddy's hash when nixpkgs changes.
+The supplemental workflow refreshes the Jellyfin
 catalog after merge so only one updater writes the catalog. Manual pushes do not trigger regeneration; use the local refresh command below.
 The separate publisher only writes allowlisted
 generated files, rejects a changed PR head, and never force-pushes. Its bot author
@@ -150,12 +155,9 @@ a host file into a documentation directory cannot hide its former scope.
 Renovate validation runs only for relevant configuration/infrastructure changes
 or full runs; ordinary Python tests no longer download Node and Renovate.
 
-CI validation uses explicit tool versions rather than an unversioned `npx`
-resolution: Renovate 44.188.2 on Node 24.22.1, and PyYAML 6.0.3 from
-`.github/requirements-ci.txt`. Renovate maintains all three pins. The Node
-24.x bound follows Renovate's [published engine requirement at the pinned
-release](https://github.com/renovatebot/renovate/blob/44.188.2/package.json)
-(`^24.11.0`); raise the bound only after reviewing the validator's supported
+CI pins the Renovate validator and Node runtime in `.github/workflows/ci.yml`
+and PyYAML in `.github/requirements-ci.txt`. Renovate maintains all three pins.
+Raise the Node 24.x bound only after reviewing the pinned validator's supported
 runtime and passing strict validation. PyYAML's pin comes from its
 [official release](https://github.com/yaml/pyyaml/releases/tag/6.0.3).
 A runtime-major proposal such as PR #58 should not be merged independently of

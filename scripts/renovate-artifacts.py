@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+from urllib.parse import urlencode
 
 REPO = "dales-garage/fateflix"
 VERSIONS = ".github/package-versions.json"
@@ -99,30 +100,6 @@ def validate_versions(old, new):
                 raise ValueError("Refusing to downgrade " + name)
 
 
-def validate_lock(old, new):
-    # A lock refresh may advance existing pins, never substitute repositories or
-    # execute a PR-provided flake. Channel/input edits need their own review.
-    def identities(lock):
-        lock = json.loads(json.dumps(lock))
-        for node in lock["nodes"].values():
-            for key in ("rev", "narHash", "lastModified"):
-                node.get("locked", {}).pop(key, None)
-        return lock
-
-    if identities(old) != identities(new):
-        raise ValueError(
-            "Lock update changed input identities; manual artifact refresh required"
-        )
-    for node in new["nodes"].values():
-        locked = node.get("locked", {})
-        if "rev" in locked and not re.fullmatch(r"[a-f0-9]{40}", locked["rev"]):
-            raise ValueError("Invalid locked revision")
-        if "narHash" in locked and not re.fullmatch(
-            r"sha256-[A-Za-z0-9+/]{43}=", locked["narHash"]
-        ):
-            raise ValueError("Invalid NAR hash")
-
-
 def check():
     expected = fingerprint(inputs())
     if json.loads(Path(STATE).read_text()).get("inputs") != expected:
@@ -145,15 +122,63 @@ def check():
         raise ValueError("Caddy revision is not synchronized")
 
 
+def trusted_renovate(pr):
+    return (
+        pr["user"]["login"] == "renovate[bot]"
+        and (pr["head"]["repo"] or {}).get("full_name") == REPO
+        and pr["base"]["repo"]["full_name"] == REPO
+        and pr["base"]["ref"] == "main"
+        and pr["head"]["ref"].startswith("renovate/")
+    )
+
+
+def route(event, payload):
+    """Check live PR metadata before selecting an updater on trusted main."""
+    if event in ("schedule", "workflow_dispatch"):
+        return "supplemental"
+    if event == "workflow_run":
+        ci = payload["workflow_run"]
+        if (
+            ci["event"] != "pull_request"
+            or (ci.get("head_repository") or {}).get("full_name") != REPO
+            or (ci.get("actor") or {}).get("login") != "renovate[bot]"
+            or not (ci.get("head_branch") or "").startswith("renovate/")
+        ):
+            return ""
+        query = urlencode(
+            {
+                "base": "main",
+                "state": "open",
+                "head": REPO.split("/")[0] + ":" + ci["head_branch"],
+            }
+        )
+        endpoint = f"repos/{REPO}/pulls?{query}"
+    elif (
+        event == "push"
+        and payload["ref"] == "refs/heads/main"
+        and re.fullmatch("[a-f0-9]{40}", payload["after"])
+    ):
+        endpoint = f"repos/{REPO}/commits/{payload['after']}/pulls"
+    else:
+        return ""
+    for pr in json.loads(run("gh", "api", endpoint, capture=True)):
+        if not trusted_renovate(pr):
+            continue
+        if event == "push":
+            if pr.get("merged_at") and pr.get("merge_commit_sha") == payload["after"]:
+                return "supplemental"
+        elif (
+            pr["state"] == "open"
+            and pr["head"]["sha"] == ci["head_sha"]
+            and pr["head"]["ref"] == ci["head_branch"]
+        ):
+            return str(int(pr["number"]))
+    return ""
+
+
 def pr_info(number):
     pr = json.loads(run("gh", "api", f"repos/{REPO}/pulls/{number}", capture=True))
-    if (
-        pr["state"] != "open"
-        or pr["user"]["login"] != "renovate[bot]"
-        or pr["head"]["repo"]["full_name"] != REPO
-        or pr["base"]["ref"] != "main"
-        or not pr["head"]["ref"].startswith("renovate/")
-    ):
+    if pr["state"] != "open" or not trusted_renovate(pr):
         raise ValueError(
             "Only open, same-repository Renovate PRs targeting main are supported"
         )
@@ -195,22 +220,37 @@ def commands(before, current):
     return result
 
 
-def generate(number, destination):
+def generate(number, destination, expected_head):
     pr = pr_info(number)
     head = pr["head"]["sha"]
+    if head != expected_head:
+        raise ValueError("PR changed since the verified CI request")
     base = run("git", "rev-parse", "HEAD", capture=True).strip()
     if base != pr["base"]["sha"]:
         raise ValueError("Base advanced; rerun the helper against current main")
     run("git", "fetch", "origin", head)
+    changed = set(
+        run(
+            "git",
+            "diff",
+            "--no-renames",
+            "--name-only",
+            "-z",
+            f"{base}...{head}",
+            capture=True,
+        ).split("\0")
+    ) - {""}
+    managed = {VERSIONS, "hosts/nixflix/containers.json"}
+    if not changed.intersection(managed):
+        return
+    if any(not output_allowed(path) for path in changed - managed):
+        raise ValueError("Unexpected files in Renovate update")
     before = inputs()
     versions = read_ref(head, VERSIONS)
     validate_versions(before["packages"], versions)
-    lock = read_ref(head, "flake.lock")
-    validate_lock(json.loads(Path("flake.lock").read_text()), lock)
     containers = read_ref(head, "hosts/nixflix/containers.json")
     # Containers are fingerprinted only; no PR-provided container is executed.
     Path(VERSIONS).write_text(json.dumps(versions, indent=2) + "\n")
-    Path("flake.lock").write_text(json.dumps(lock, indent=2) + "\n")
     Path("hosts/nixflix/containers.json").write_text(
         json.dumps(containers, indent=2) + "\n"
     )
@@ -329,19 +369,36 @@ def publish(payload_path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["check", "generate", "publish", "refresh"])
+    parser.add_argument(
+        "mode", choices=["check", "generate", "publish", "refresh", "route"]
+    )
     parser.add_argument("--pr", type=int)
+    parser.add_argument("--expected-head")
     parser.add_argument("--base")
     parser.add_argument("--payload", default="/tmp/renovate-artifacts.json")
     args = parser.parse_args()
-    if args.mode == "check":
+    if args.mode == "route":
+        if (
+            os.environ["GITHUB_REPOSITORY"] != REPO
+            or os.environ["GITHUB_REF"] != "refs/heads/main"
+        ):
+            parser.error("Only the reviewed main branch can select an updater")
+        print(
+            route(
+                os.environ["GITHUB_EVENT_NAME"],
+                json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text()),
+            )
+        )
+    elif args.mode == "check":
         check()
     elif args.mode == "refresh":
         if not args.base:
             parser.error("refresh requires an explicit --base commit")
         refresh(args.base)
     elif args.mode == "generate":
-        generate(args.pr, args.payload)
+        if not args.pr or not args.expected_head:
+            parser.error("generate requires --pr and --expected-head")
+        generate(args.pr, args.payload, args.expected_head)
     else:
         publish(args.payload)
 

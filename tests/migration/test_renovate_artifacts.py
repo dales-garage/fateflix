@@ -6,6 +6,7 @@ import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
 
 ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location(
@@ -13,6 +14,108 @@ spec = importlib.util.spec_from_file_location(
 )
 artifacts = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(artifacts)
+
+
+@patch.object(artifacts, "run")
+class RouteTests(unittest.TestCase):
+    def setUp(self):
+        repo = {"full_name": artifacts.REPO}
+        bot = {"login": "renovate[bot]"}
+        head = {"repo": repo, "ref": "renovate/media+apps", "sha": "a" * 40}
+        self.pr = {
+            "number": 123,
+            "state": "open",
+            "user": bot,
+            "head": head,
+            "base": {"repo": repo, "ref": "main"},
+        }
+        self.ci = {
+            "event": "pull_request",
+            "actor": bot,
+            "head_repository": repo,
+            "head_branch": head["ref"],
+            "head_sha": head["sha"],
+        }
+        self.push = {"ref": "refs/heads/main", "after": "b" * 40}
+
+    def test_manual_and_scheduled_updates_need_no_lookup(self, run):
+        for event in ("workflow_dispatch", "schedule"):
+            self.assertEqual(artifacts.route(event, {}), "supplemental")
+        self.assertEqual(artifacts.route("pull_request", {}), "")
+        self.assertEqual(
+            artifacts.route("push", self.push | {"ref": "refs/heads/dev"}), ""
+        )
+        self.assertEqual(artifacts.route("push", self.push | {"after": "invalid"}), "")
+        run.assert_not_called()
+
+    def test_push_requires_the_exact_renovate_merge(self, run):
+        sha = self.push["after"]
+        merged = self.pr | {
+            "state": "closed",
+            "merged_at": "2026-12-26T00:00:00Z",
+            "merge_commit_sha": sha,
+        }
+        run.return_value = json.dumps([merged])
+        self.assertEqual(artifacts.route("push", self.push), "supplemental")
+        run.assert_called_once_with(
+            "gh", "api", f"repos/{artifacts.REPO}/commits/{sha}/pulls", capture=True
+        )
+        for change in (
+            {"merged_at": None},
+            {"merge_commit_sha": "c" * 40},
+            {"user": {"login": "other"}},
+            {"head": merged["head"] | {"repo": {"full_name": "fork/fateflix"}}},
+        ):
+            with self.subTest(change=change):
+                run.return_value = json.dumps([merged | change])
+                self.assertEqual(artifacts.route("push", self.push), "")
+
+    def test_ci_routes_to_the_live_matching_pr(self, run):
+        run.return_value = json.dumps([self.pr])
+        self.assertEqual(
+            artifacts.route("workflow_run", {"workflow_run": self.ci}), "123"
+        )
+        endpoint = urlsplit(run.call_args.args[2])
+        self.assertEqual(endpoint.path, f"repos/{artifacts.REPO}/pulls")
+        self.assertEqual(
+            parse_qs(endpoint.query),
+            {
+                "base": ["main"],
+                "state": ["open"],
+                "head": ["dales-garage:renovate/media+apps"],
+            },
+        )
+
+    def test_ci_rejects_other_workflow_origins_before_lookup(self, run):
+        for change in (
+            {"event": "push"},
+            {"actor": {"login": "other"}},
+            {"head_repository": {"full_name": "fork/fateflix"}},
+            {"head_branch": "feature/media"},
+        ):
+            with self.subTest(change=change):
+                payload = {"workflow_run": self.ci | change}
+                self.assertEqual(artifacts.route("workflow_run", payload), "")
+        run.assert_not_called()
+
+    def test_ci_rechecks_trust_state_and_head_after_the_run(self, run):
+        head, base = self.pr["head"], self.pr["base"]
+        fork = {"full_name": "fork/fateflix"}
+        for change in (
+            {"state": "closed"},
+            {"user": {"login": "other"}},
+            {"head": head | {"sha": "d" * 40}},
+            {"head": head | {"ref": "renovate/other"}},
+            {"head": head | {"repo": fork}},
+            {"head": head | {"repo": None}},
+            {"base": base | {"repo": fork}},
+            {"base": base | {"ref": "dev"}},
+        ):
+            with self.subTest(change=change):
+                run.return_value = json.dumps([self.pr | change])
+                self.assertEqual(
+                    artifacts.route("workflow_run", {"workflow_run": self.ci}), ""
+                )
 
 
 class ArtifactTests(unittest.TestCase):
@@ -196,7 +299,9 @@ class ArtifactTests(unittest.TestCase):
                 with patch.object(artifacts, "pr_info", return_value=pr), patch.object(
                     artifacts, "run", side_effect=run
                 ):
-                    artifacts.generate(123, payload)
+                    with self.assertRaisesRegex(ValueError, "verified CI request"):
+                        artifacts.generate(123, payload, base)
+                    artifacts.generate(123, payload, head)
                     generated = json.loads(Path(payload).read_text())["files"]
                     self.assertEqual(
                         set(generated),
@@ -213,26 +318,15 @@ class ArtifactTests(unittest.TestCase):
                 self.assertEqual(len(dispatched), 1)
                 artifacts.check()
 
-    def test_lock_refresh_cannot_substitute_a_repository_or_input(self):
-        old = {
-            "nodes": {
-                "nixpkgs": {
-                    "locked": {
-                        "owner": "NixOS",
-                        "repo": "nixpkgs",
-                        "type": "github",
-                        "rev": "a" * 40,
-                        "narHash": "sha256-" + "A" * 43 + "=",
-                    }
-                }
-            }
-        }
-        new = json.loads(json.dumps(old))
-        new["nodes"]["nixpkgs"]["locked"]["rev"] = "b" * 40
-        artifacts.validate_lock(old, new)
-        new["nodes"]["nixpkgs"]["locked"]["owner"] = "untrusted"
-        with self.assertRaisesRegex(ValueError, "identities"):
-            artifacts.validate_lock(old, new)
+    def test_renovate_cannot_modify_lock_or_scripts(self):
+        pr = {"head": {"sha": "head"}, "base": {"sha": "base"}}
+        for path in ("flake.lock", ".github/workflows/ci.yml", "scripts/update-pr.py"):
+            files = artifacts.VERSIONS + "\0" + path + "\0"
+            with self.subTest(path=path), patch.object(
+                artifacts, "pr_info", return_value=pr
+            ), patch.object(artifacts, "run", side_effect=["base", None, files]):
+                with self.assertRaisesRegex(ValueError, "Unexpected files"):
+                    artifacts.generate(123, "unused", "head")
 
     def test_package_requests_reject_downgrades_and_shell_strings(self):
         old = {

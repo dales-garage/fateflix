@@ -30,7 +30,7 @@ in
       # No public listener: callers share the staging namespace. Production must
       # preserve loopback-only access to this API when networking is changed.
       fateflix.containers.apprise = {
-        image = "docker.io/caronc/apprise@sha256:8a7654c329ce3821848b8052ba915bcf5a3e02dd3ce817c8fa1427fb60bdeae7";
+        image = "docker.io/caronc/apprise@sha256:f45f635d939ec647b5f99a410020ee8fc17eea122290137072d3b5825af0703f";
         environment = {
           PUID = "1101";
           PGID = "1101";
