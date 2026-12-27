@@ -14,13 +14,19 @@
         inherit pkgs media;
         channel = pkgs;
       };
+      direct = import ../../pkgs/direct-media {
+        inherit pkgs media;
+        channel = pkgs;
+      };
       testedModules = {
         imports = [
+          ../../pkgs/direct-media/recyclarr-service.nix
           (import ../../integrations/nixflix/module.nix {
             inherit inputs;
             source = self.lib.nixflixSource;
           })
         ];
+        services.recyclarr.package = lib.mkDefault direct.recyclarr;
         nixflix = {
           prowlarr.package = lib.mkDefault arr.prowlarr;
           radarr.package = lib.mkDefault arr.radarr;

@@ -49,6 +49,8 @@ jobs:
           fetch-depth: 0
       - name: Check all Tack pins against the deployment lock
         run: python3 scripts/tack_inputs.py check
+      - name: Validate native release pins and Homepage dependency hash
+        run: python3 scripts/direct_media.py check
       - name: Check media image ownership and release tracks
         run: python3 scripts/media_images.py check
       - name: Require synchronized update artifacts
@@ -165,6 +167,11 @@ jobs:
           if ! git diff --quiet "$BASE" HEAD -- hosts/nixflix/containers.json; then
             nix shell --inputs-from . nixpkgs#skopeo --command python3 scripts/media_images.py verify --base "$BASE"
           fi
+      - name: Verify changed stable release tags and official Linux x64 digests
+        env:
+          BASE: ${{ github.event.merge_group.base_sha || github.event.pull_request.base.sha || github.event.before || 'origin/main' }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/direct_media.py verify --base "$BASE"
       - name: Check effective native application versions
         run: python3 scripts/media_versions.py --check
       - run: nix eval --impure --json --file tests/fixture-paths.nix

@@ -1,0 +1,31 @@
+[inputs.tautulli]
+url = "https://github.com/Tautulli/Tautulli/archive/refs/tags/{tag}.tar.gz"
+type = "fixed"
+unpack = "file"
+tag = "v{version}"
+tags_from = "github:Tautulli/Tautulli"
+
+[inputs.homepage]
+url = "https://github.com/gethomepage/homepage/archive/refs/tags/{tag}.tar.gz"
+type = "fixed"
+unpack = "file"
+tag = "v{version}"
+tags_from = "github:gethomepage/homepage"
+
+[inputs.radarr]
+url = "https://github.com/Radarr/Radarr/releases/download/{tag}/Radarr.master.{version}.linux-core-x64.tar.gz"
+type = "fixed"
+unpack = "file"
+tag = "v{version}"
+
+[inputs.kavita]
+url = "https://github.com/Kareadita/Kavita/releases/download/{tag}/kavita-linux-x64.tar.gz"
+type = "fixed"
+unpack = "file"
+tag = "v{version}"
+
+[inputs.recyclarr]
+url = "https://github.com/recyclarr/recyclarr/releases/download/{tag}/recyclarr-linux-x64.tar.xz"
+type = "fixed"
+unpack = "file"
+tag = "v{version}"

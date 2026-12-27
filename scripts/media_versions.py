@@ -4,6 +4,7 @@
 import argparse
 import json
 import os
+from pathlib import Path
 import re
 import subprocess
 
@@ -97,6 +98,15 @@ def main(check=False):
             raise ValueError(
                 "Check the production version selectors for " + ", ".join(missing)
             )
+        pins = json.loads(Path("pkgs/direct-media/.tack/pins.lock.json").read_text())
+        for name, pin in pins.items():
+            if (
+                name != "$declared"
+                and versions.get(name.capitalize()) != pin["version"]
+            ):
+                raise ValueError(
+                    f"{name}: production package differs from Tack release"
+                )
         print(json.dumps(versions, sort_keys=True))
         return
     print("## Native media packages\n")

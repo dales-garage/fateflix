@@ -1,0 +1,49 @@
+{
+  "$declared": {
+    "homepage": "https://github.com/gethomepage/homepage/archive/refs/tags/{tag}.tar.gz",
+    "kavita": "https://github.com/Kareadita/Kavita/releases/download/{tag}/kavita-linux-x64.tar.gz",
+    "radarr": "https://github.com/Radarr/Radarr/releases/download/{tag}/Radarr.master.{version}.linux-core-x64.tar.gz",
+    "recyclarr": "https://github.com/recyclarr/recyclarr/releases/download/{tag}/recyclarr-linux-x64.tar.xz",
+    "tautulli": "https://github.com/Tautulli/Tautulli/archive/refs/tags/{tag}.tar.gz"
+  },
+  "homepage": {
+    "type": "fixed",
+    "url": "https://github.com/gethomepage/homepage/archive/refs/tags/v2.11.0.tar.gz",
+    "sha256": "sha256-SAFeUrcNGuYxhMlhHLAPO/lJhSrtRJ559ly55CuNJTM=",
+    "unpack": "file",
+    "tag": "v2.11.0",
+    "version": "2.11.0"
+  },
+  "kavita": {
+    "type": "fixed",
+    "url": "https://github.com/Kareadita/Kavita/releases/download/v0.9.2/kavita-linux-x64.tar.gz",
+    "sha256": "sha256-NKYnTN04thi/0MJYHAC93ov7k4sVuGu7O03231nyJDI=",
+    "unpack": "file",
+    "tag": "v0.9.2",
+    "version": "0.9.2"
+  },
+  "radarr": {
+    "type": "fixed",
+    "url": "https://github.com/Radarr/Radarr/releases/download/v7.1.2.11103/Radarr.master.7.1.2.11103.linux-core-x64.tar.gz",
+    "sha256": "sha256-CYvlXh+lGiP7WqP4RQ32x+GCuTabAu/fIUVTNJ1Clnc=",
+    "unpack": "file",
+    "tag": "v7.1.2.11103",
+    "version": "7.1.2.11103"
+  },
+  "recyclarr": {
+    "type": "fixed",
+    "url": "https://github.com/recyclarr/recyclarr/releases/download/v9.3.0/recyclarr-linux-x64.tar.xz",
+    "sha256": "sha256-Q422FnvTfBBSxImfGPwR48GkRuYEkdv8cdyyAN70gPQ=",
+    "unpack": "file",
+    "tag": "v9.3.0",
+    "version": "9.3.0"
+  },
+  "tautulli": {
+    "type": "fixed",
+    "url": "https://github.com/Tautulli/Tautulli/archive/refs/tags/v2.19.2.tar.gz",
+    "sha256": "sha256-aAiPHqkSxMSwXPPvmtXs3CKTS4yo00G9oNDhMvwc21k=",
+    "unpack": "file",
+    "tag": "v2.19.2",
+    "version": "2.19.2"
+  }
+}
