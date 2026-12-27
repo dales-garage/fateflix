@@ -9,7 +9,7 @@ let
   # require bootstrapping the entire .NET SDK on every runner and on the VM.
   select =
     name: if channel.${name}.version == media.${name}.version then channel.${name} else media.${name};
-  direct = import ../pkgs/direct-media { inherit pkgs channel media; };
+  direct = import ../pkgs/direct-media { inherit channel media; };
   prowlarrRelease = builtins.fromJSON (builtins.readFile ../pkgs/prowlarr-upstream/sources.json);
 in
 {

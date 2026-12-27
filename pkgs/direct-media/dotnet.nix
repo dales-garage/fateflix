@@ -1,4 +1,4 @@
-{ channel, pins, ... }:
+{ channel, pins }:
 let
   inherit (channel) lib;
   # The release archives already contain .NET and the matching UI. The
@@ -41,7 +41,8 @@ let
         }
         // attrs
       );
-  # These are resolved via dlopen, outside autoPatchelf's dependency scan.
+  # .NET loads these libraries at runtime. Each wrapper also supplies the time
+  # zone database so scheduled tasks can resolve the host's local time.
   runtime = lib.makeLibraryPath [
     channel.icu
     channel.openssl
@@ -61,6 +62,7 @@ in
       test -f "$out/lib/radarr/UI/index.html"
       ln -sf ${lib.getExe' channel.openur-ffmpeg "ffprobe"} "$out/lib/radarr/ffprobe"
       makeWrapper "$out/lib/radarr/Radarr" "$out/bin/Radarr" \
+        --set-default TZDIR "${channel.tzdata}/share/zoneinfo" \
         --prefix LD_LIBRARY_PATH : ${runtime}
       cat > "$out/lib/package_info" <<EOF
       PackageAuthor=FateFlix
@@ -79,6 +81,7 @@ in
       # v9 starts its ephemeral server from the CLI's executable directory.
       install -Dm755 -t "$out/lib/recyclarr" recyclarr recyclarr-server
       makeWrapper "$out/lib/recyclarr/recyclarr" "$out/bin/recyclarr" \
+        --set-default TZDIR "${channel.tzdata}/share/zoneinfo" \
         --prefix LD_LIBRARY_PATH : ${runtime} \
         --prefix PATH : ${
           lib.makeBinPath [
@@ -99,6 +102,35 @@ in
 
   kavita = release "kavita" {
     sourceRoot = "Kavita";
+    # The server can exit successfully even when scheduler startup fails.
+    # Require the API and the bundled web client in an empty, private state dir.
+    doInstallCheck = true;
+    installCheckPhase = ''
+      runHook preInstallCheck
+      (
+        export HOME="$TMPDIR" TZ=America/Chicago DOTNET_PROCESSOR_COUNT=2
+        unset TZDIR
+        cd "$(mktemp -d)"
+        mkdir config
+        printf '{"IpAddresses":"127.0.0.1","Port":5000,"TokenKey":"%s"}\n' \
+          "$(head -c 48 /dev/urandom | base64)" > config/appsettings.json
+        "$out/bin/kavita" > service.log 2>&1 &
+        pid=$!
+        trap 'kill "$pid" 2>/dev/null || true; wait "$pid" || true' EXIT
+        for attempt in {1..90}; do
+          if ${lib.getExe channel.curl} -fs --max-time 3 http://127.0.0.1:5000/api/health >/dev/null; then
+            ${lib.getExe channel.curl} -fsS --max-time 5 http://127.0.0.1:5000/ > index.html
+            test -s index.html
+            exit 0
+          fi
+          kill -0 "$pid" 2>/dev/null || break
+          sleep 1
+        done
+        tail -n 25 service.log
+        exit 1
+      )
+      runHook postInstallCheck
+    '';
     installPhase = ''
       runHook preInstall
       app="$out/lib/kavita/backend"
@@ -110,6 +142,7 @@ in
         test -d "$app/$dir"
       done
       makeWrapper "$app/Kavita" "$out/bin/kavita" \
+        --set-default TZDIR "${channel.tzdata}/share/zoneinfo" \
         --prefix LD_LIBRARY_PATH : ${runtime} \
         --prefix PATH : "${channel.coreutils}/bin:$app" \
         --set KAVITA_ROOT "$app" \

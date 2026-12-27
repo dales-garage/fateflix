@@ -15,7 +15,7 @@ let
   };
   channel = import inputs.nixpkgs packageOptions;
   media = import inputs.nixpkgs-media packageOptions;
-  direct = import ../../pkgs/direct-media { inherit pkgs channel media; };
+  direct = import ../../pkgs/direct-media { inherit channel media; };
   arr = import ../../lib/arr-packages.nix { inherit pkgs media channel; };
 in
 {

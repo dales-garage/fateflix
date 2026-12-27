@@ -1,8 +1,4 @@
-{
-  pkgs,
-  channel,
-  media,
-}:
+{ channel, media }:
 let
   lock = builtins.fromJSON (builtins.readFile ./.tack/pins.lock.json);
   pins = builtins.mapAttrs (_: pin: {
@@ -10,14 +6,7 @@ let
     hash = pin.sha256;
   }) (builtins.removeAttrs lock [ "$declared" ]);
 in
-(import ./dotnet.nix {
-  inherit
-    pkgs
-    channel
-    media
-    pins
-    ;
-})
+(import ./dotnet.nix { inherit channel pins; })
 // {
   homepage = channel.callPackage ./homepage.nix { pin = pins.homepage; };
   # Keep the Python runtime, certificate store and disabled in-app updater.

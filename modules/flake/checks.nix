@@ -15,7 +15,7 @@
         channel = pkgs;
       };
       direct = import ../../pkgs/direct-media {
-        inherit pkgs media;
+        inherit media;
         channel = pkgs;
       };
       testedModules = {

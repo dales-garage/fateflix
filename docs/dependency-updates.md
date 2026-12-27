@@ -111,7 +111,8 @@ CI rejects newly discovered literal pins or manifest entries without ownership.
 
 | Dependency | Update mechanism |
 | --- | --- |
-| Native services, kernel patches, Python/Node libraries, build and documentation tools | Tack refreshes the three Nixpkgs locks. Host release channel, kernel series and interpreter compatibility remain reviewed choices |
+| Homepage, Kavita, Radarr, Recyclarr and Tautulli | Dedicated Tack fixed files, release checks and package builds |
+| Other native services, kernel patches, Python/Node libraries, build and documentation tools | Tack refreshes the three Nixpkgs locks. Host release channel, kernel series and interpreter compatibility remain reviewed choices |
 | Plex Media Server | The supplemental updater verifies both Linux pins from the authenticated Plex Pass feed |
 | Notifiarr, Maintainerr, Whisparr v2, Caddy replace-response | Renovate discovers versions/commits; the trusted artifact helper generates source and dependency hashes |
 | Kometa, Tracearr, Ryot, SeerrNG pilot and their three data services | Stable registry tags and digests via Skopeo in the Tack workflow |
