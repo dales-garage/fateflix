@@ -22,20 +22,28 @@ If regeneration fails, keep the change out of production until both locks,
 generated files and CI agree. Changing a source or channel also requires
 updating the flake declarations and the corresponding Tack declaration.
 
-The **Update Nix inputs and media images with Tack** workflow runs on Sunday
-at 11:15 UTC. One PR combines NixFlix, the other moving Nix inputs, media
-images, direct application releases and regenerated artifacts so simultaneous jobs cannot compete over
-the same locks. Run it from main with `system`, `nixflix`, `images` or `native` to
-isolate a failing upstream patch or registry. Resolve any pending Tack PR
-first. Discovery has read-only permissions. A separate publisher checks
-the base and the file allowlist before dispatching full CI on the new branch.
+The **Update Nix inputs and media images with Tack** workflow runs daily at
+11:15 UTC. Scheduled runs and manual `all` runs from `main` combine NixFlix,
+other moving Nix inputs, media images, native releases and generated files
+in one PR. Discovery is read-only. A separate publisher checks the base and
+allowed files before dispatching full CI on the proposed commit.
+
+Only the combined PR created by the bot can merge automatically. The exact
+dispatched run must pass all checks and both host builds against the latest
+`main`. Failed CI leaves the PR open. The next daily run can fast-forward
+the same branch and retry full CI only if nobody has edited the bot's PR.
+Draft status, requested changes or manual edits block automatic merging.
+
+To isolate a failing upstream patch or registry, resolve any open Tack PR
+first. Run the workflow from `main` with `system`, `nixflix`, `images` or
+`native`. These partial batches require a manual merge.
 
 ### Native package selection
 
 Homepage, Kavita, Radarr (HD and 4K), Recyclarr and Tautulli use upstream
 stable releases. Their separate Tack project in `pkgs/direct-media/.tack`
 locks downloads as files, so they need no entries in the NixOS flake graph.
-The weekly `all` batch and manual `native` batch both run this resolver.
+The daily `all` batch and manual `native` batch both run this resolver.
 
 ```console
 nix shell --inputs-from . nixpkgs#tack --command python3 scripts/direct_media.py update
@@ -57,7 +65,7 @@ Its TRaSH and template policy inputs stay pinned separately.
 SABnzbd runs the media package selected by
 `nixflix.usenetClients.sabnzbd.package`. Komga follows the unstable channel
 and Sonarr follows the host channel.
-The weekly run summary compares 15 selected versions against stable GitHub
+The daily run summary compares 15 selected versions against stable GitHub
 releases. A gap can mean Nixpkgs still needs to package a release. Review
 missing feed data separately. Whisparr Eros follows its Nixpkgs package
 and Plex Pass uses the authenticated feed below.
@@ -169,7 +177,7 @@ Sunday's existing 12:30 UTC schedule and workflow dispatch run the same updater.
 Only an open same-repository supplemental PR targeting main defers discovery.
 Closed branches can be retained. The publisher rechecks main and validates
 the allowed data before opening a fresh `automated/extra-dependencies-<run>-<attempt>`
-branch and dispatching full CI. Comin deploys only reviewed merges.
+branch and dispatching full CI. Supplemental PRs require a manual merge.
 
 Discovery runs in a temporary detached Git worktree. Registry, platform,
 manifest, hash or artifact-validation failures prevent any files being copied

@@ -7,9 +7,10 @@ existing patches remain applied; upstream outputs are also available. NixFlix su
 configuration modules; FateFlix adapts them and builds its own host composition
 on top.
 
-The weekly [Tack workflow](../../docs/dependency-updates.md) proposes updates
-for all moving inputs. Pass `nixflix` to the updater to refresh just the upstream source.
-A lock update still needs source-patch, evaluation and CI validation before merge.
+The daily [Tack workflow](../../docs/dependency-updates.md) includes upstream
+NixFlix in one combined PR. Automatic merging requires full CI, including
+patch validation, evaluation and both host builds. Select `nixflix` to update
+only the upstream source and merge that PR manually after CI passes.
 
 `default.nix` assembles the source-only IFD from the upstream revision pinned in
 `flake.lock`, in this order:

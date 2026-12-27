@@ -94,20 +94,68 @@ class MediaImagesTests(unittest.TestCase):
                 images.validate(self.pins, self.owners, prior, verify=True)
             resolve.assert_called_once()
 
-    def test_one_weekly_review_and_read_only_resolution(self):
-        workflow = yaml.load(
+
+class TackWorkflowTests(unittest.TestCase):
+    def setUp(self):
+        self.workflow = yaml.load(
             (ROOT / ".github/workflows/tack.yml").read_text(), Loader=yaml.BaseLoader
         )
-        self.assertEqual(len(workflow["on"]["schedule"]), 1)
+        self.jobs = self.workflow["jobs"]
+
+    def commands(self, job):
+        return "\n".join(step.get("run", "") for step in self.jobs[job]["steps"])
+
+    def test_daily_combined_update_resolves_even_with_a_pending_pr(self):
+        events = self.workflow["on"]
+        self.assertEqual(events["schedule"], [{"cron": "15 11 * * *"}])
         self.assertEqual(
-            workflow["on"]["workflow_dispatch"]["inputs"]["batch"]["default"], "all"
+            events["workflow_dispatch"]["inputs"]["batch"]["default"], "all"
         )
-        resolver = workflow["jobs"]["resolve"]
-        self.assertNotIn("write", resolver["permissions"].values())
-        steps = "\n".join(s.get("run", "") for s in resolver["steps"])
-        self.assertIn("scripts/tack_inputs.py update", steps)
-        self.assertIn("scripts/media_versions.py", steps)
-        self.assertIn("automated/tack-", steps)
-        publish = workflow["jobs"]["publish"]["steps"][-1]["run"]
+        self.assertIn("inputs.batch || 'all'", self.workflow["env"]["TACK_BATCH"])
+        resolver = self.jobs["resolve"]
+        self.assertEqual(resolver["permissions"], {"contents": "read"})
+        self.assertIn("github.ref == 'refs/heads/main'", resolver["if"])
+        self.assertNotIn("pending", [step.get("id") for step in resolver["steps"]])
+        for script in ("tack_inputs.py update", "direct_media.py update"):
+            step = next(s for s in resolver["steps"] if script in s.get("run", ""))
+            self.assertIn("nixpkgs#tack", step["run"])
+            self.assertIn("env -u GH_TOKEN -u GITHUB_TOKEN nix shell", step["run"])
+            self.assertEqual(step["env"]["GH_TOKEN"], "${{ github.token }}")
+        self.assertIn("scripts/media_versions.py", self.commands("resolve"))
+        publish = self.commands("publish")
         self.assertIn("media_images.py publish --base HEAD", publish)
-        self.assertIn('gh workflow run ci.yml --ref "$branch" -f full=true', publish)
+        self.assertIn("python3 scripts/tack_pr.py publish", publish)
+
+    def test_only_combined_updates_wait_for_ci_before_merge(self):
+        wait = self.jobs["wait"]
+        self.assertEqual(wait["needs"], "publish")
+        self.assertEqual(wait["permissions"], {"actions": "read"})
+        self.assertEqual(
+            wait["if"],
+            "needs.publish.outputs.batch == 'all' && needs.publish.outputs.ci != ''",
+        )
+        self.assertIn("actions/runs/$CI_ID", self.commands("wait"))
+        merge = self.jobs["merge"]
+        self.assertEqual(set(merge["needs"]), {"publish", "wait"})
+        self.assertNotIn("always()", merge.get("if", ""))
+        self.assertIn("python3 scripts/tack_pr.py merge", self.commands("merge"))
+
+    def test_merge_uses_the_trusted_workflow_commit_and_minimal_permissions(self):
+        merge = self.jobs["merge"]
+        self.assertEqual(
+            merge["permissions"],
+            {
+                "contents": "write",
+                "pull-requests": "read",
+                "checks": "read",
+                "statuses": "read",
+                "actions": "read",
+            },
+        )
+        (checkout,) = [
+            step["with"]
+            for step in merge["steps"]
+            if step.get("uses", "").startswith("actions/checkout@")
+        ]
+        self.assertEqual(checkout["ref"], "${{ github.sha }}")
+        self.assertEqual(checkout["persist-credentials"], "false")
