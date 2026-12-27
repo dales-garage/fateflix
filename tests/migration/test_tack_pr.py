@@ -1,4 +1,5 @@
 from contextlib import chdir
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -122,6 +123,69 @@ class TackPRTests(unittest.TestCase):
             self.pr["user"]["login"] = "fixture-app[bot]"
             tack.merge(12, BASE)
         self.assertEqual(self.api.call_args.args[0], "pulls/7/merge")
+
+    def test_recovery_only_considers_the_latest_matching_complete_ci(self):
+        listing = "pulls?state=open&base=main&per_page=100"
+        path = f"actions/workflows/ci.yml/runs?event=pull_request&head_sha={HEAD}&per_page=1"
+        self.assertIsNone(tack.ready_ci(BASE))
+        self.routes[listing] = [[self.pr, self.pr]]
+        self.assertIsNone(tack.ready_ci(BASE))
+        self.routes[listing] = [[self.pr]]
+        self.routes[path] = {"workflow_runs": []}
+        self.assertIsNone(tack.ready_ci(BASE))
+        self.routes[path]["workflow_runs"] = [self.run]
+        self.run["id"] = 12
+        for target, changes in (
+            (self.pr, {"user": {"login": "alice"}}),
+            (self.pr, {"draft": True}),
+            (self.pr, {"state": "closed"}),
+            (self.pr, {"mergeable_state": "blocked"}),
+            (self.pr["head"], {"ref": "automated/tack-images-230-1"}),
+            (self.run, {"status": "in_progress"}),
+            (self.run, {"conclusion": "action_required"}),
+            (self.run, {"conclusion": "failure"}),
+            (self.run, {"head_sha": OTHER}),
+            (self.run, {"head_branch": "another"}),
+            (self.run, {"pull_requests": []}),
+            (self.link, {"number": 99}),
+            (self.link["base"], {"sha": OTHER}),
+        ):
+            with self.subTest(changes=changes), patch.dict(target, changes):
+                self.assertIsNone(tack.ready_ci(BASE))
+        self.assertEqual(tack.ready_ci(BASE), 12)
+
+    def test_recovery_requires_all_the_same_merge_checks(self):
+        env = {
+            "GITHUB_REF": "refs/heads/main",
+            "GITHUB_SHA": BASE,
+            "GITHUB_REPOSITORY": tack.REPO,
+            "TACK_CI": "",
+        }
+        self.enterContext(patch("sys.argv", ["tack_pr.py", "merge"]))
+        for event in ("schedule", "workflow_dispatch"):
+            with self.subTest(event=event), patch.dict(
+                os.environ, env, GITHUB_EVENT_NAME=event
+            ), patch.object(tack, "ready_ci") as ready:
+                self.api.reset_mock()
+                ready.return_value = None
+                tack.main()
+                self.api.assert_not_called()
+                ready.return_value = 12
+                with patch.dict(self.run, conclusion="failure"), self.assertRaises(
+                    ValueError
+                ):
+                    tack.main()
+                with patch.dict(self.publisher, head_sha=OTHER), self.assertRaises(
+                    ValueError
+                ):
+                    tack.main()
+                self.assertFalse(
+                    any(c.args[0].endswith("/merge") for c in self.api.call_args_list)
+                )
+                tack.main()
+                self.api.assert_called_with(
+                    "pulls/7/merge", "PUT", {"sha": HEAD, "merge_method": "merge"}
+                )
 
     def test_only_a_successful_publisher_on_the_current_main_can_attest(self):
         for change in (
