@@ -190,13 +190,21 @@ class TackWorkflowTests(unittest.TestCase):
                 "workflow_run": {
                     "workflows": ["CI"],
                     "types": ["completed"],
-                    "branches": ["automated/tack-all-*"],
-                }
+                },
+                "schedule": [{"cron": "7,37 * * * *"}],
+                "workflow_dispatch": "",
             },
         )
         merge = self.merger["jobs"]["merge"]
+        self.assertEqual(
+            self.merger["concurrency"],
+            {"group": "tack-merge", "cancel-in-progress": "false"},
+        )
         for guard in (
             "github.ref == 'refs/heads/main'",
+            "github.event_name == 'schedule'",
+            "github.event_name == 'workflow_dispatch'",
+            "startsWith(github.event.workflow_run.head_branch, 'automated/tack-all-')",
             "github.event.workflow_run.head_repository.full_name == github.repository",
             "github.event.workflow_run.event == 'pull_request'",
             "github.event.workflow_run.conclusion == 'success'",

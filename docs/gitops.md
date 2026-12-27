@@ -153,9 +153,12 @@ Tack publisher's artifact name without downloading the artifact. It also
 requires both host builds, all CI jobs, checks and statuses to pass, a
 clean protected PR and an unchanged base and head. It requests a normal
 merge with the tested commit SHA. A draft, requested changes or manual
-edits block merging. If CI fails the PR stays open. The next daily run can
-refresh the same unedited bot PR after checking its previous publication
-record. Records expire after seven days. If a record is missing or expired,
+edits block merging. If the CI completion event is missed, the merge
+workflow also checks for an eligible PR at minutes 07 and 37 of each hour.
+Running it manually performs the same checks. Neither path starts CI,
+approves a workflow or discovers updates. If CI fails the PR stays open.
+The next daily run can refresh the same unedited bot PR after checking
+its previous publication record. Records expire after seven days. If a record is missing or expired,
 review and close the stale PR before running the combined updater again.
 
 Token-driven merges may skip ordinary `push` workflows. Comin independently
