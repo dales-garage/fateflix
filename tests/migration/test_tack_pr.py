@@ -81,6 +81,46 @@ class TackPRTests(unittest.TestCase):
             "pulls/7/merge", "PUT", {"sha": HEAD, "merge_method": "merge"}
         )
 
+    def test_only_jobless_duplicate_bot_event_can_explain_unstable_state(self):
+        self.pr["mergeable_state"] = "unstable"
+        duplicate = self.run | dict(
+            id=13,
+            event="pull_request",
+            actor={"login": tack.BOT},
+            conclusion="action_required",
+        )
+        runs = [self.run | {"id": 12}, duplicate]
+        self.routes[f"actions/runs?head_sha={HEAD}&per_page=100"] = [
+            {"workflow_runs": runs}
+        ]
+        jobs = {"total_count": 0, "jobs": []}
+        self.routes["actions/runs/13/jobs?filter=all&per_page=100"] = jobs
+        for target, changes in (
+            (duplicate, {"actor": {"login": "someone"}}),
+            (duplicate, {"event": "workflow_dispatch"}),
+            (duplicate, {"conclusion": "failure"}),
+            (duplicate, {"head_sha": OTHER}),
+            (duplicate, {"path": ".github/workflows/other.yml"}),
+            (jobs, {"total_count": 1}),
+            (self.jobs[0], {"conclusion": "failure"}),
+            (self.pr, {"mergeable_state": "blocked"}),
+        ):
+            with self.subTest(changes=changes), patch.dict(
+                target, changes
+            ), self.assertRaises(ValueError):
+                tack.merge(OUTPUTS, BASE)
+        runs.append({"id": 14})
+        with self.assertRaises(ValueError):
+            tack.merge(OUTPUTS, BASE)
+        self.assertFalse(
+            any(c.args[0].endswith("/merge") for c in self.api.call_args_list)
+        )
+        runs.pop()
+        tack.merge(OUTPUTS, BASE)
+        self.api.assert_called_with(
+            "pulls/7/merge", "PUT", {"sha": HEAD, "merge_method": "merge"}
+        )
+
     def test_untrusted_paused_or_stale_updates_do_not_merge(self):
         for changes in (
             {"draft": True},
