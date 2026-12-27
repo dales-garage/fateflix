@@ -113,9 +113,9 @@
     "type": "github",
     "owner": "NixOS",
     "repo": "nixpkgs",
-    "rev": "4605758529f6ff93b06a2a62545fb5eeda2842d8",
-    "narHash": "sha256-4hvJxb1Frj0gh1s7655EUob+djmdP4unCibd6TocAw4=",
-    "lastModified": 1798398560,
+    "rev": "defc3881a607d28a952621d2f3981b33d5bd212c",
+    "narHash": "sha256-v47+iFKpiKw1BJIHLxn8ZKCXg0r4bw32ZmKmfOkANXo=",
+    "lastModified": 1798405341,
     "public": true
   },
   "quadlet-nix": {
