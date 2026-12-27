@@ -58,6 +58,10 @@ class TackPRTests(unittest.TestCase):
             f"commits/{HEAD}/check-runs?per_page=100": [{"check_runs": self.jobs}],
             f"commits/{HEAD}/status": {"state": "pending", "total_count": 0},
             "git/ref/heads/main": {"object": {"sha": BASE}},
+            f"compare/{BASE}...{HEAD}?per_page=1": {
+                "status": "ahead",
+                "merge_base_commit": {"sha": BASE},
+            },
             "pulls/7/merge": {"merged": True, "sha": OTHER},
         }
         self.api = self.enterContext(
@@ -130,7 +134,6 @@ class TackPRTests(unittest.TestCase):
             {"title": "hold"},
             {"head": self.pr["head"] | {"sha": OTHER}},
             {"head": self.pr["head"] | {"repo": {"full_name": "other/fork"}}},
-            {"base": self.pr["base"] | {"sha": OTHER}},
             {"base": self.pr["base"] | {"ref": "release"}},
             {"mergeable": None},
             {"mergeable_state": "blocked"},
@@ -165,6 +168,11 @@ class TackPRTests(unittest.TestCase):
     def test_any_failed_pending_absent_or_skipped_check_stops_merge(self):
         for path, value in (
             ("git/ref/heads/main", {"object": {"sha": OTHER}}),
+            (f"compare/{BASE}...{HEAD}?per_page=1", {"status": "diverged"}),
+            (
+                f"compare/{BASE}...{HEAD}?per_page=1",
+                {"status": "ahead", "merge_base_commit": {"sha": OTHER}},
+            ),
             (
                 "pulls/7/reviews?per_page=100",
                 [[], [{"state": "CHANGES_REQUESTED", "user": {"id": 1}}]],
@@ -204,7 +212,16 @@ class TackPRTests(unittest.TestCase):
         tack.merge(OUTPUTS, BASE)
         self.assertEqual(self.api.call_args.args[0], "pulls/7/merge")
 
+    def test_main_moving_before_publication_never_pushes(self):
+        self.routes["git/ref/heads/main"] = {"object": {"sha": OTHER}}
+        with patch.object(tack, "push") as push, self.assertRaisesRegex(
+            ValueError, "Main moved"
+        ):
+            tack.publish("all", BASE, 300, 1)
+        push.assert_not_called()
+
     def test_refresh_one_bot_pr_but_never_replace_a_human_commit(self):
+        self.pr["base"]["sha"] = "f" * 40  # stale API snapshot
         self.routes["pulls?state=open&base=main&per_page=100"] = [[], [self.pr]]
         self.routes["pulls/7"] = self.pr | {"head": self.pr["head"] | {"sha": OTHER}}
         with patch.object(tack, "push", return_value=OTHER) as push:
