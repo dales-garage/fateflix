@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 
 REPO = "dales-garage/fateflix"
-BOT = "github-actions[bot]"
+BOT = (os.getenv("TACK_APP_SLUG") or "github-actions") + "[bot]"
 ALL_BRANCH = re.compile(r"automated/tack-all-[1-9][0-9]*-[1-9][0-9]*")
 
 
@@ -33,10 +33,17 @@ def api(path, method="GET", data=None, *, pages=False):
         args.extend(["--paginate", "--slurp"])
     if data is not None:
         args.extend(["--input", "-"])
+    # The optional publishing App has no Actions permissions. Only read
+    # workflow metadata with the runner token when refreshing an existing PR.
+    env = os.environ.copy()
+    runner = env.pop("TACK_ACTIONS_TOKEN", None)
+    if runner and path.startswith("actions/") and method == "GET":
+        env["GH_TOKEN"] = runner
     return json.loads(
         subprocess.check_output(
             args,
             input=json.dumps(data) if data is not None else None,
+            env=env,
             text=True,
             timeout=90,
         )
@@ -88,6 +95,7 @@ def check_pr(pr, branch, head):
     require(
         "CHANGES_REQUESTED" not in decisions.values(), "A reviewer requested changes"
     )
+    return int(source[1])
 
 
 def pending():
@@ -112,11 +120,18 @@ def push(branch, base, previous=None):
             ["git", "merge-base", "--is-ancestor", base, previous]
         ).returncode:
             parents.extend(["-p", base])
+    author_id = 41898282
+    if BOT != "github-actions[bot]":
+        author_id = int(
+            subprocess.check_output(
+                ["gh", "api", f"users/{BOT}", "--jq", ".id"], text=True, timeout=30
+            )
+        )
     head = git(
         "-c",
         f"user.name={BOT}",
         "-c",
-        f"user.email=41898282+{BOT}@users.noreply.github.com",
+        f"user.email={author_id}+{BOT}@users.noreply.github.com",
         "commit-tree",
         git("write-tree"),
         *parents,
@@ -136,7 +151,8 @@ def publish(batch, base, run, attempt):
         require(len(existing) == 1 and batch == "all", "An update already needs review")
         pr = existing[0]
         branch, old = pr["head"]["ref"], pr["head"]["sha"]
-        check_pr(pr, branch, old)
+        publication = check_pr(pr, branch, old)
+        check_publication(publication, pr["number"], old)
     # The PR's base.sha can still describe the previous day's main. Build
     # from the validated current checkout and preserve the old head as a parent.
     require(
@@ -166,35 +182,57 @@ def publish(batch, base, run, attempt):
         )
     require(
         pr["head"]["sha"] == head
+        and pr["user"]["login"] == BOT
         and pr["base"]["ref"] == "main"
         and api("git/ref/heads/main")["object"]["sha"] == base,
         "PR changed before CI",
     )
-    # A GITHUB_TOKEN-created PR may have an approval-held pull_request event.
-    # Dispatch a fresh full run and bind this workflow to its returned ID.
-    ci = api(
-        "actions/workflows/ci.yml/dispatches",
-        "POST",
-        {"ref": branch, "inputs": {"full": True}},
-    )["workflow_run_id"]
-    require(type(ci) is int and ci > 0, "No CI run ID")
-    print(
-        f"https://github.com/{REPO}/pull/{pr['number']} → https://github.com/{REPO}/actions/runs/{ci}"
-    )
-    return dict(number=pr["number"], branch=branch, head=head, ci=ci, batch=batch)
+    print(f"https://github.com/{REPO}/pull/{pr['number']} at {head}")
+    return dict(number=pr["number"], branch=branch, head=head, batch=batch)
 
 
-def check_ci(ci, branch, head):
-    run = api(f"actions/runs/{ci}")
+def check_publication(run_id, number, head, base=None):
+    """Bind the PR to the trusted publisher, independently of editable PR text."""
+    run = api(f"actions/runs/{run_id}")
     require(
-        run["event"] == "workflow_dispatch"
-        and run["path"] == ".github/workflows/ci.yml"
+        run["event"] in ("schedule", "workflow_dispatch")
+        and run["path"] == ".github/workflows/tack.yml"
         and run["head_repository"]["full_name"] == REPO
-        and run["head_branch"] == branch
-        and run["head_sha"] == head
+        and run["head_branch"] == "main"
+        and (base is None or run["head_sha"] == base)
         and run["status"] == "completed"
         and run["conclusion"] == "success",
-        "Expected successful full CI for this Tack commit",
+        "Expected successful Tack publication from the trusted main branch",
+    )
+    # Only the validated all-batch publisher can issue this receipt. Never
+    # download artifacts or execute code from a pull request in the merge job.
+    name = f"tack-pr-{number}-{head}"
+    receipts = api(f"actions/runs/{run_id}/artifacts?name={name}")["artifacts"]
+    require(
+        len(receipts) == 1
+        and receipts[0]["name"] == name
+        and receipts[0]["expired"] is False,
+        "Missing or expired Tack publication receipt",
+    )
+
+
+def check_ci(ci, base):
+    run = api(f"actions/runs/{ci}")
+    branch, head = run["head_branch"], run["head_sha"]
+    require(
+        run["event"] == "pull_request"
+        and run["path"] == ".github/workflows/ci.yml"
+        and run["head_repository"]["full_name"] == REPO
+        and ALL_BRANCH.fullmatch(branch)
+        and re.fullmatch(r"[0-9a-f]{40}", head)
+        and run["status"] == "completed"
+        and run["conclusion"] == "success"
+        and len(run["pull_requests"]) == 1
+        and run["pull_requests"][0]["base"]["ref"] == "main"
+        and run["pull_requests"][0]["base"]["sha"] == base
+        and run["pull_requests"][0]["head"]["ref"] == branch
+        and run["pull_requests"][0]["head"]["sha"] == head,
+        "Expected successful pull request CI for this combined Tack commit",
     )
     jobs = [
         j
@@ -228,60 +266,23 @@ def check_ci(ci, branch, head):
         status["total_count"] == 0 or status["state"] == "success",
         "Pending or failed commit status",
     )
+    return int(run["pull_requests"][0]["number"]), branch, head
 
 
-def empty_pr_trigger(ci, branch, head):
-    """GitHub can hold a second, jobless CI event when Actions opens a PR."""
-    runs = [
-        run
-        for page in api(f"actions/runs?head_sha={head}&per_page=100", pages=True)
-        for run in page["workflow_runs"]
-    ]
-    if len(runs) != 2 or sum(run["id"] == ci for run in runs) != 1:
-        return False
-    duplicate = next(run for run in runs if run["id"] != ci)
-    if not (
-        duplicate["event"] == "pull_request"
-        and duplicate["path"] == ".github/workflows/ci.yml"
-        and duplicate["head_repository"]["full_name"] == REPO
-        and duplicate["head_branch"] == branch
-        and duplicate["head_sha"] == head
-        and duplicate["actor"]["login"] == BOT
-        and duplicate["status"] == "completed"
-        and duplicate["conclusion"] == "action_required"
-    ):
-        return False
-    jobs = api(f"actions/runs/{duplicate['id']}/jobs?filter=all&per_page=100")
-    return jobs["total_count"] == 0 and jobs["jobs"] == []
-
-
-def merge(outputs, base):
-    branch, head = outputs["branch"], outputs["head"]
-    require(
-        outputs["batch"] == "all" and ALL_BRANCH.fullmatch(branch),
-        "Only combined Tack updates can merge automatically",
-    )
-    number = int(outputs["number"])
-    ci = int(outputs["ci"])
-    check_ci(ci, branch, head)
-    # GitHub computes mergeability asynchronously after a base or check change.
-    for delay in (0, 3, 6, 12):
+def merge(ci, base):
+    number, branch, head = check_ci(ci, base)
+    # Allow GitHub to settle protection and mergeability after CI finishes.
+    for delay in (0, 3, 6, 12, 24):
         time.sleep(delay)
         pr = api(f"pulls/{number}")
-        if pr["mergeable"] is not None and pr["mergeable_state"] != "unknown":
+        if pr["mergeable_state"] == "clean" or pr["mergeable"] is False:
             break
-    check_pr(pr, branch, head)
-    # The full dispatch, all checks and statuses must already have passed.
-    # Do not approve the duplicate run or change any protection settings.
-    state = pr["mergeable_state"]
+    publication = check_pr(pr, branch, head)
     require(
-        pr["mergeable"] is True
-        and (
-            state == "clean"
-            or (state == "unstable" and empty_pr_trigger(ci, branch, head))
-        ),
-        "PR is not ready under branch protection",
+        pr["mergeable"] is True and pr["mergeable_state"] == "clean",
+        f"PR is not ready under branch protection ({pr['mergeable_state']})",
     )
+    check_publication(publication, number, head, base)
     comparison = api(f"compare/{base}...{head}?per_page=1")
     require(
         comparison["status"] == "ahead"
@@ -311,7 +312,7 @@ def main():
             for key, value in outputs.items():
                 print(f"{key}={value}", file=f)
     elif sys.argv[1:] == ["merge"]:
-        merge(json.loads(env["TACK_PR"]), env["GITHUB_SHA"])
+        merge(int(env["TACK_CI"]), env["GITHUB_SHA"])
     else:
         raise SystemExit("Expected publish or merge")
 

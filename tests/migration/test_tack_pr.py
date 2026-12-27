@@ -9,7 +9,7 @@ from scripts import tack_pr as tack
 BASE, HEAD, OTHER = "a" * 40, "b" * 40, "c" * 40
 BRANCH = "automated/tack-all-230-1"
 REPO = {"full_name": tack.REPO}
-OUTPUTS = dict(number="7", ci="12", head=HEAD, branch=BRANCH, batch="all")
+RECEIPT = f"tack-pr-7-{HEAD}"
 
 
 class TackPRTests(unittest.TestCase):
@@ -26,8 +26,21 @@ class TackPRTests(unittest.TestCase):
             mergeable=True,
             mergeable_state="clean",
         )
+        self.publisher = dict(
+            event="schedule",
+            path=".github/workflows/tack.yml",
+            head_repository=REPO,
+            head_branch="main",
+            head_sha=BASE,
+            status="completed",
+            conclusion="success",
+        )
+        self.link = dict(
+            number=7, head=dict(sha=HEAD, ref=BRANCH), base=dict(sha=BASE, ref="main")
+        )
         self.run = dict(
-            event="workflow_dispatch",
+            event="pull_request",
+            pull_requests=[self.link],
             path=".github/workflows/ci.yml",
             head_repository=REPO,
             head_branch=BRANCH,
@@ -52,7 +65,10 @@ class TackPRTests(unittest.TestCase):
             "pulls": self.pr,
             "pulls/7": self.pr,
             "pulls/7/reviews?per_page=100": [[]],
-            "actions/workflows/ci.yml/dispatches": {"workflow_run_id": 12},
+            "actions/runs/230": self.publisher,
+            f"actions/runs/230/artifacts?name={RECEIPT}": {
+                "artifacts": [dict(name=RECEIPT, expired=False)]
+            },
             "actions/runs/12": self.run,
             "actions/runs/12/jobs?per_page=100": [{"jobs": self.jobs}],
             f"commits/{HEAD}/check-runs?per_page=100": [{"check_runs": self.jobs}],
@@ -71,58 +87,75 @@ class TackPRTests(unittest.TestCase):
         )
         self.enterContext(patch.object(tack.time, "sleep"))
 
-    def test_publish_dispatches_full_ci_and_merges_once_by_sha(self):
+    def test_publish_opens_one_pr_without_a_second_ci_dispatch(self):
         with patch.object(tack, "push", return_value=HEAD):
             outputs = tack.publish("all", BASE, 230, 1)
-        self.assertEqual({k: str(v) for k, v in outputs.items()}, OUTPUTS)
-        self.api.assert_called_with(
-            "actions/workflows/ci.yml/dispatches",
-            "POST",
-            {"ref": BRANCH, "inputs": {"full": True}},
-        )
-        tack.merge(OUTPUTS, BASE)
-        self.api.assert_called_with(
-            "pulls/7/merge", "PUT", {"sha": HEAD, "merge_method": "merge"}
+        self.assertEqual(outputs, dict(number=7, branch=BRANCH, head=HEAD, batch="all"))
+        self.assertFalse(
+            any("dispatches" in c.args[0] for c in self.api.call_args_list)
         )
 
-    def test_only_jobless_duplicate_bot_event_can_explain_unstable_state(self):
-        self.pr["mergeable_state"] = "unstable"
-        duplicate = self.run | dict(
-            id=13,
-            event="pull_request",
-            actor={"login": tack.BOT},
-            conclusion="action_required",
-        )
-        runs = [self.run | {"id": 12}, duplicate]
-        self.routes[f"actions/runs?head_sha={HEAD}&per_page=100"] = [
-            {"workflow_runs": runs}
-        ]
-        jobs = {"total_count": 0, "jobs": []}
-        self.routes["actions/runs/13/jobs?filter=all&per_page=100"] = jobs
-        for target, changes in (
-            (duplicate, {"actor": {"login": "someone"}}),
-            (duplicate, {"event": "workflow_dispatch"}),
-            (duplicate, {"conclusion": "failure"}),
-            (duplicate, {"head_sha": OTHER}),
-            (duplicate, {"path": ".github/workflows/other.yml"}),
-            (jobs, {"total_count": 1}),
-            (self.jobs[0], {"conclusion": "failure"}),
-            (self.pr, {"mergeable_state": "blocked"}),
+    def test_successful_pr_ci_merges_exactly_the_published_commit(self):
+        for event in ("schedule", "workflow_dispatch"):
+            with self.subTest(event=event), patch.dict(self.publisher, event=event):
+                self.api.reset_mock()
+                tack.merge(12, BASE)
+                self.assertEqual(
+                    [
+                        c
+                        for c in self.api.call_args_list
+                        if c.args[0].endswith("/merge")
+                    ],
+                    [
+                        call(
+                            "pulls/7/merge",
+                            "PUT",
+                            {"sha": HEAD, "merge_method": "merge"},
+                        )
+                    ],
+                )
+
+    def test_app_mode_rejects_the_default_bot_and_accepts_only_the_app(self):
+        with patch.object(tack, "BOT", "fixture-app[bot]"):
+            with self.assertRaises(ValueError):
+                tack.merge(12, BASE)
+            self.pr["user"]["login"] = "fixture-app[bot]"
+            tack.merge(12, BASE)
+        self.assertEqual(self.api.call_args.args[0], "pulls/7/merge")
+
+    def test_only_a_successful_publisher_on_the_current_main_can_attest(self):
+        for change in (
+            {"event": "pull_request"},
+            {"path": ".github/workflows/other.yml"},
+            {"head_repository": {"full_name": "other/fork"}},
+            {"head_branch": "release"},
+            {"head_sha": OTHER},
+            {"status": "in_progress"},
+            {"conclusion": "failure"},
         ):
-            with self.subTest(changes=changes), patch.dict(
-                target, changes
+            with self.subTest(change=change), patch.dict(
+                self.publisher, change
             ), self.assertRaises(ValueError):
-                tack.merge(OUTPUTS, BASE)
-        runs.append({"id": 14})
-        with self.assertRaises(ValueError):
-            tack.merge(OUTPUTS, BASE)
+                tack.merge(12, BASE)
         self.assertFalse(
             any(c.args[0].endswith("/merge") for c in self.api.call_args_list)
         )
-        runs.pop()
-        tack.merge(OUTPUTS, BASE)
-        self.api.assert_called_with(
-            "pulls/7/merge", "PUT", {"sha": HEAD, "merge_method": "merge"}
+
+    def test_receipt_must_be_present_unexpired_and_bound_to_this_pr_and_sha(self):
+        key = f"actions/runs/230/artifacts?name={RECEIPT}"
+        for artifacts in (
+            [],
+            [dict(name=RECEIPT, expired=False)] * 2,
+            [dict(name=RECEIPT, expired=True)],
+            [dict(name=f"tack-pr-8-{HEAD}", expired=False)],
+            [dict(name=f"tack-pr-7-{OTHER}", expired=False)],
+        ):
+            with self.subTest(artifacts=artifacts), patch.dict(
+                self.routes[key], artifacts=artifacts
+            ), self.assertRaises(ValueError):
+                tack.merge(12, BASE)
+        self.assertFalse(
+            any(c.args[0].endswith("/merge") for c in self.api.call_args_list)
         )
 
     def test_untrusted_paused_or_stale_updates_do_not_merge(self):
@@ -137,21 +170,26 @@ class TackPRTests(unittest.TestCase):
             {"base": self.pr["base"] | {"ref": "release"}},
             {"mergeable": None},
             {"mergeable_state": "blocked"},
+            {"mergeable_state": "unstable"},
         ):
             with self.subTest(changes=changes), patch.dict(
                 self.pr, changes
             ), self.assertRaises(ValueError):
-                tack.merge(OUTPUTS, BASE)
-        for changes in ({"batch": "native"}, {"branch": "renovate/package"}):
-            with self.assertRaises(ValueError):
-                tack.merge(OUTPUTS | changes, BASE)
+                tack.merge(12, BASE)
         self.assertFalse(
             any(c.args[0].endswith("/merge") for c in self.api.call_args_list)
         )
 
-    def test_only_a_completed_dispatch_on_the_right_branch_and_head_counts(self):
+    def test_only_completed_pr_ci_on_the_right_branch_and_head_counts(self):
         for changes in (
-            {"event": "pull_request"},
+            {"event": "workflow_dispatch"},
+            {"pull_requests": []},
+            {"pull_requests": [self.link, self.link | {"number": 8}]},
+            {"pull_requests": [self.link | dict(head=dict(sha=OTHER, ref=BRANCH))]},
+            {"pull_requests": [self.link | dict(head=dict(sha=HEAD, ref="other"))]},
+            {"pull_requests": [self.link | dict(base=dict(sha=OTHER, ref="main"))]},
+            {"pull_requests": [self.link | dict(base=dict(sha=BASE, ref="other"))]},
+            {"head_branch": "automated/tack-native-230-1"},
             {"path": "another.yml"},
             {"head_sha": OTHER},
             {"head_branch": "main"},
@@ -163,7 +201,10 @@ class TackPRTests(unittest.TestCase):
             with self.subTest(changes=changes), patch.dict(
                 self.run, changes
             ), self.assertRaises(ValueError):
-                tack.merge(OUTPUTS, BASE)
+                tack.merge(12, BASE)
+        self.assertFalse(
+            any(c.args[0].endswith("/merge") for c in self.api.call_args_list)
+        )
 
     def test_any_failed_pending_absent_or_skipped_check_stops_merge(self):
         for path, value in (
@@ -194,7 +235,7 @@ class TackPRTests(unittest.TestCase):
             with self.subTest(path=path), patch.dict(
                 self.routes, {path: value}
             ), self.assertRaises(ValueError):
-                tack.merge(OUTPUTS, BASE)
+                tack.merge(12, BASE)
         self.assertFalse(
             any(c.args[0].endswith("/merge") for c in self.api.call_args_list)
         )
@@ -207,9 +248,9 @@ class TackPRTests(unittest.TestCase):
         ]
         self.routes["pulls/7/reviews?per_page=100"] = [reviews]
         with self.assertRaises(ValueError):
-            tack.merge(OUTPUTS, BASE)
+            tack.merge(12, BASE)
         reviews.append({"state": "APPROVED", "user": {"id": 1}})
-        tack.merge(OUTPUTS, BASE)
+        tack.merge(12, BASE)
         self.assertEqual(self.api.call_args.args[0], "pulls/7/merge")
 
     def test_main_moving_before_publication_never_pushes(self):
@@ -222,6 +263,7 @@ class TackPRTests(unittest.TestCase):
 
     def test_refresh_one_bot_pr_but_never_replace_a_human_commit(self):
         self.pr["base"]["sha"] = "f" * 40  # stale API snapshot
+        self.publisher["head_sha"] = "d" * 40  # previous main
         self.routes["pulls?state=open&base=main&per_page=100"] = [[], [self.pr]]
         self.routes["pulls/7"] = self.pr | {"head": self.pr["head"] | {"sha": OTHER}}
         with patch.object(tack, "push", return_value=OTHER) as push:
@@ -236,6 +278,15 @@ class TackPRTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 tack.publish("all", BASE, 301, 1)
             push.assert_called_once()
+
+    def test_forged_pr_marker_without_a_receipt_cannot_be_refreshed(self):
+        self.routes["pulls?state=open&base=main&per_page=100"] = [[self.pr]]
+        self.routes[f"actions/runs/230/artifacts?name={RECEIPT}"] = {"artifacts": []}
+        with patch.object(tack, "push") as push, self.assertRaisesRegex(
+            ValueError, "receipt"
+        ):
+            tack.publish("all", BASE, 300, 1)
+        push.assert_not_called()
 
 
 class TackGitTests(unittest.TestCase):

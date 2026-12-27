@@ -85,17 +85,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
+      actions: read
       contents: write
       pull-requests: write
-      actions: write
-    outputs:
-      batch: ${{ steps.pr.outputs.batch }}
-      number: ${{ steps.pr.outputs.number }}
-      branch: ${{ steps.pr.outputs.branch }}
-      head: ${{ steps.pr.outputs.head }}
-      ci: ${{ steps.pr.outputs.ci }}
+      id-token: write
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
           name: tack-inputs
@@ -113,55 +110,39 @@ jobs:
           python3 scripts/direct_media.py check --base HEAD
           python3 scripts/tack_inputs.py check
           python3 scripts/renovate-artifacts.py check
-      - name: Publish one Tack PR and dispatch full CI
+      - name: Get a repository-scoped publisher token via workload federation
+        if: vars.TACK_APP_CLIENT_ID != ''
+        id: app
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.TACK_APP_CLIENT_ID }}
+          permission-contents: write
+          permission-pull-requests: write
+      - name: Publish one Tack PR
         id: pr
         env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/tack_pr.py publish
-
-  wait:
-    needs: publish
-    if: needs.publish.outputs.batch == 'all' && needs.publish.outputs.ci != ''
-    runs-on: ubuntu-latest
-    timeout-minutes: 180
-    permissions:
-      actions: read
-    steps:
-      # No checkout or write token while the full suite runs.
-      - name: Wait for the dispatched CI run
-        env:
-          GH_TOKEN: ${{ github.token }}
-          CI_ID: ${{ needs.publish.outputs.ci }}
+          GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
+          TACK_ACTIONS_TOKEN: ${{ github.token }}
+          TACK_APP_SLUG: ${{ vars.TACK_APP_SLUG }}
+          ACTUAL_SLUG: ${{ steps.app.outputs.app-slug }}
+          APP_CONFIGURED: ${{ vars.TACK_APP_CLIENT_ID != '' }}
         run: |
-          set -euo pipefail
-          [[ "$CI_ID" =~ ^[1-9][0-9]*$ ]]
-          echo "Waiting for $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$CI_ID"
-          while true; do
-            result=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CI_ID" --jq 'if .status == "completed" then .conclusion else "waiting" end')
-            case "$result" in
-              success) exit 0 ;;
-              waiting) sleep 45 ;;
-              *) echo "::error::Full CI ended with $result"; exit 1 ;;
-            esac
-          done
-
-  merge:
-    needs: [publish, wait]
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      actions: read
-      checks: read
-      contents: write
-      pull-requests: read
-      statuses: read
-    steps:
-      - uses: actions/checkout@v7
+          test "$ACTUAL_SLUG" = "$TACK_APP_SLUG"
+          if [ "$APP_CONFIGURED" = true ]; then
+            test -n "$ACTUAL_SLUG"
+          else
+            echo "::notice::A maintainer must approve the PR workflow before CI can run."
+          fi
+          # Use the same identity for the initial PR and later git pushes.
+          git config --local credential.https://github.com.helper '!gh auth git-credential'
+          python3 scripts/tack_pr.py publish
+          cp "$GITHUB_OUTPUT" "$RUNNER_TEMP/tack-pr.txt"
+          cat "$GITHUB_OUTPUT" >> "$GITHUB_STEP_SUMMARY"
+      - name: Record the validated PR and commit for the merge workflow
+        if: env.TACK_BATCH == 'all'
+        uses: actions/upload-artifact@v7
         with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - name: Merge only the validated combined Tack commit
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TACK_PR: ${{ toJSON(needs.publish.outputs) }}
-        run: python3 scripts/tack_pr.py merge
+          name: tack-pr-${{ steps.pr.outputs.number }}-${{ steps.pr.outputs.head }}
+          path: ${{ runner.temp }}/tack-pr.txt
+          if-no-files-found: error
+          retention-days: 7

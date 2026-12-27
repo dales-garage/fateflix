@@ -22,6 +22,11 @@ concurrency:
   cancel-in-progress: true
 
 env:
+  # Both validation planning and Nix graph selection must run the full suite.
+  CI_FULL: >-
+    ${{ inputs.full || (github.event_name == 'pull_request' &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        startsWith(github.head_ref, 'automated/tack-')) }}
   PYTHONUNBUFFERED: '1'
   GC_FREE_SPACE_DIVISOR: '16'
   GC_INITIAL_HEAP_SIZE: '104857600'
@@ -62,7 +67,6 @@ jobs:
         env:
           CI_BASE_SHA: ${{ github.event.merge_group.base_sha || github.event.pull_request.base.sha || github.event.before }}
           CI_EVENT: ${{ github.event_name }}
-          CI_FULL: ${{ inputs.full || false }}
         run: |
           python=python3
           if ! python3 -c 'import yaml' && python3 -m venv "$RUNNER_TEMP/ci-plan" &&
@@ -216,7 +220,6 @@ jobs:
         id: graph
         env:
           CI_PLAN: ${{ toJSON(needs.prepare.outputs) }}
-          CI_FULL: ${{ inputs.full || false }}
           GH_TOKEN: ${{ github.token }}
         run: |
           python=python3
