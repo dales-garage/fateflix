@@ -59,7 +59,7 @@ def description(batch, run, head):
     )
 
 
-def check_pr(pr, branch, head, base):
+def check_pr(pr, branch, head):
     body = (pr["body"] or "").replace("\r\n", "\n")
     source = re.search(r"/actions/runs/([0-9]+)\)", body)
     require(
@@ -69,7 +69,6 @@ def check_pr(pr, branch, head, base):
         and pr["user"]["login"] == BOT
         and pr["base"]["repo"]["full_name"] == pr["head"]["repo"]["full_name"] == REPO
         and pr["base"]["ref"] == "main"
-        and pr["base"]["sha"] == base
         and pr["head"]["ref"] == branch
         and pr["head"]["sha"] == head
         and pr["title"] == "Refresh all dependencies with Tack"
@@ -137,7 +136,13 @@ def publish(batch, base, run, attempt):
         require(len(existing) == 1 and batch == "all", "An update already needs review")
         pr = existing[0]
         branch, old = pr["head"]["ref"], pr["head"]["sha"]
-        check_pr(pr, branch, old, base)
+        check_pr(pr, branch, old)
+    # The PR's base.sha can still describe the previous day's main. Build
+    # from the validated current checkout and preserve the old head as a parent.
+    require(
+        api("git/ref/heads/main")["object"]["sha"] == base,
+        "Main moved before publication",
+    )
     head = push(branch, base, old)
     body = description(batch, run, head)
     if existing:
@@ -160,7 +165,10 @@ def publish(batch, base, run, attempt):
             },
         )
     require(
-        pr["head"]["sha"] == head and pr["base"]["sha"] == base, "PR changed before CI"
+        pr["head"]["sha"] == head
+        and pr["base"]["ref"] == "main"
+        and api("git/ref/heads/main")["object"]["sha"] == base,
+        "PR changed before CI",
     )
     # A GITHUB_TOKEN-created PR may have an approval-held pull_request event.
     # Dispatch a fresh full run and bind this workflow to its returned ID.
@@ -222,6 +230,31 @@ def check_ci(ci, branch, head):
     )
 
 
+def empty_pr_trigger(ci, branch, head):
+    """GitHub can hold a second, jobless CI event when Actions opens a PR."""
+    runs = [
+        run
+        for page in api(f"actions/runs?head_sha={head}&per_page=100", pages=True)
+        for run in page["workflow_runs"]
+    ]
+    if len(runs) != 2 or sum(run["id"] == ci for run in runs) != 1:
+        return False
+    duplicate = next(run for run in runs if run["id"] != ci)
+    if not (
+        duplicate["event"] == "pull_request"
+        and duplicate["path"] == ".github/workflows/ci.yml"
+        and duplicate["head_repository"]["full_name"] == REPO
+        and duplicate["head_branch"] == branch
+        and duplicate["head_sha"] == head
+        and duplicate["actor"]["login"] == BOT
+        and duplicate["status"] == "completed"
+        and duplicate["conclusion"] == "action_required"
+    ):
+        return False
+    jobs = api(f"actions/runs/{duplicate['id']}/jobs?filter=all&per_page=100")
+    return jobs["total_count"] == 0 and jobs["jobs"] == []
+
+
 def merge(outputs, base):
     branch, head = outputs["branch"], outputs["head"]
     require(
@@ -229,17 +262,31 @@ def merge(outputs, base):
         "Only combined Tack updates can merge automatically",
     )
     number = int(outputs["number"])
-    check_ci(int(outputs["ci"]), branch, head)
+    ci = int(outputs["ci"])
+    check_ci(ci, branch, head)
     # GitHub computes mergeability asynchronously after a base or check change.
     for delay in (0, 3, 6, 12):
         time.sleep(delay)
         pr = api(f"pulls/{number}")
         if pr["mergeable"] is not None and pr["mergeable_state"] != "unknown":
             break
-    check_pr(pr, branch, head, base)
+    check_pr(pr, branch, head)
+    # The full dispatch, all checks and statuses must already have passed.
+    # Do not approve the duplicate run or change any protection settings.
+    state = pr["mergeable_state"]
     require(
-        pr["mergeable"] is True and pr["mergeable_state"] == "clean",
+        pr["mergeable"] is True
+        and (
+            state == "clean"
+            or (state == "unstable" and empty_pr_trigger(ci, branch, head))
+        ),
         "PR is not ready under branch protection",
+    )
+    comparison = api(f"compare/{base}...{head}?per_page=1")
+    require(
+        comparison["status"] == "ahead"
+        and comparison["merge_base_commit"]["sha"] == base,
+        "Tested head does not include the validated base",
     )
     require(api("git/ref/heads/main")["object"]["sha"] == base, "Main moved during CI")
     result = api(f"pulls/{number}/merge", "PUT", {"sha": head, "merge_method": "merge"})

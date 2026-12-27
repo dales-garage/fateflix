@@ -52,9 +52,9 @@
     "type": "github",
     "owner": "denful",
     "repo": "flake-file",
-    "rev": "51477de29e85d83c81b4ebc80d0409b840e45896",
-    "narHash": "sha256-b7oA7iWUxE8DZZoEHEZXJdc9rrf0V60GGPsCFPx+4ls=",
-    "lastModified": 1798393224,
+    "rev": "721f20a7d099061fefeef0b98bea7f19ccaf4939",
+    "narHash": "sha256-BnMC9xDZQuer9oeQpr+IAUvoKKrWXgmoeYRypTyLb4A=",
+    "lastModified": 1798395273,
     "public": true
   },
   "flake-parts": {
@@ -113,9 +113,9 @@
     "type": "github",
     "owner": "NixOS",
     "repo": "nixpkgs",
-    "rev": "34c70830854969f14f2c17ca7c922e0c945d1741",
-    "narHash": "sha256-8V8kPX8LTY+orgBQzTs/ivOOhMhLPZH8Whx/s/5yeGw=",
-    "lastModified": 1798394435,
+    "rev": "4605758529f6ff93b06a2a62545fb5eeda2842d8",
+    "narHash": "sha256-4hvJxb1Frj0gh1s7655EUob+djmdP4unCibd6TocAw4=",
+    "lastModified": 1798398560,
     "public": true
   },
   "quadlet-nix": {

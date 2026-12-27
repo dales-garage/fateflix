@@ -137,8 +137,11 @@ merge. If CI fails, the PR stays open. A later daily run can fast-forward
 the unchanged bot branch and dispatch full CI again.
 
 Tack uses `GITHUB_TOKEN` and the normal GitHub merge API with the tested head
-SHA. Branch protections still apply. If GitHub holds a separate `pull_request`
-run for approval, review the diff and approve that run before retrying.
+SHA. Branch protections still apply. GitHub can report an unstable PR when
+it holds a duplicate `pull_request` event for approval. Tack recognizes only
+one such bot event for the same CI workflow, branch and commit with zero
+jobs across all attempts. The full dispatch and every check and status
+must still pass. Tack never approves that event or overrides a blocked PR.
 Token-driven merges may skip ordinary `push` workflows. Comin independently
 polls `main` and deploys the merged commit. See
 [GitHub's workflow-trigger behavior](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow).

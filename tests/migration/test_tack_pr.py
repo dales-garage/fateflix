@@ -58,6 +58,10 @@ class TackPRTests(unittest.TestCase):
             f"commits/{HEAD}/check-runs?per_page=100": [{"check_runs": self.jobs}],
             f"commits/{HEAD}/status": {"state": "pending", "total_count": 0},
             "git/ref/heads/main": {"object": {"sha": BASE}},
+            f"compare/{BASE}...{HEAD}?per_page=1": {
+                "status": "ahead",
+                "merge_base_commit": {"sha": BASE},
+            },
             "pulls/7/merge": {"merged": True, "sha": OTHER},
         }
         self.api = self.enterContext(
@@ -81,6 +85,46 @@ class TackPRTests(unittest.TestCase):
             "pulls/7/merge", "PUT", {"sha": HEAD, "merge_method": "merge"}
         )
 
+    def test_only_jobless_duplicate_bot_event_can_explain_unstable_state(self):
+        self.pr["mergeable_state"] = "unstable"
+        duplicate = self.run | dict(
+            id=13,
+            event="pull_request",
+            actor={"login": tack.BOT},
+            conclusion="action_required",
+        )
+        runs = [self.run | {"id": 12}, duplicate]
+        self.routes[f"actions/runs?head_sha={HEAD}&per_page=100"] = [
+            {"workflow_runs": runs}
+        ]
+        jobs = {"total_count": 0, "jobs": []}
+        self.routes["actions/runs/13/jobs?filter=all&per_page=100"] = jobs
+        for target, changes in (
+            (duplicate, {"actor": {"login": "someone"}}),
+            (duplicate, {"event": "workflow_dispatch"}),
+            (duplicate, {"conclusion": "failure"}),
+            (duplicate, {"head_sha": OTHER}),
+            (duplicate, {"path": ".github/workflows/other.yml"}),
+            (jobs, {"total_count": 1}),
+            (self.jobs[0], {"conclusion": "failure"}),
+            (self.pr, {"mergeable_state": "blocked"}),
+        ):
+            with self.subTest(changes=changes), patch.dict(
+                target, changes
+            ), self.assertRaises(ValueError):
+                tack.merge(OUTPUTS, BASE)
+        runs.append({"id": 14})
+        with self.assertRaises(ValueError):
+            tack.merge(OUTPUTS, BASE)
+        self.assertFalse(
+            any(c.args[0].endswith("/merge") for c in self.api.call_args_list)
+        )
+        runs.pop()
+        tack.merge(OUTPUTS, BASE)
+        self.api.assert_called_with(
+            "pulls/7/merge", "PUT", {"sha": HEAD, "merge_method": "merge"}
+        )
+
     def test_untrusted_paused_or_stale_updates_do_not_merge(self):
         for changes in (
             {"draft": True},
@@ -90,7 +134,6 @@ class TackPRTests(unittest.TestCase):
             {"title": "hold"},
             {"head": self.pr["head"] | {"sha": OTHER}},
             {"head": self.pr["head"] | {"repo": {"full_name": "other/fork"}}},
-            {"base": self.pr["base"] | {"sha": OTHER}},
             {"base": self.pr["base"] | {"ref": "release"}},
             {"mergeable": None},
             {"mergeable_state": "blocked"},
@@ -125,6 +168,11 @@ class TackPRTests(unittest.TestCase):
     def test_any_failed_pending_absent_or_skipped_check_stops_merge(self):
         for path, value in (
             ("git/ref/heads/main", {"object": {"sha": OTHER}}),
+            (f"compare/{BASE}...{HEAD}?per_page=1", {"status": "diverged"}),
+            (
+                f"compare/{BASE}...{HEAD}?per_page=1",
+                {"status": "ahead", "merge_base_commit": {"sha": OTHER}},
+            ),
             (
                 "pulls/7/reviews?per_page=100",
                 [[], [{"state": "CHANGES_REQUESTED", "user": {"id": 1}}]],
@@ -164,7 +212,16 @@ class TackPRTests(unittest.TestCase):
         tack.merge(OUTPUTS, BASE)
         self.assertEqual(self.api.call_args.args[0], "pulls/7/merge")
 
+    def test_main_moving_before_publication_never_pushes(self):
+        self.routes["git/ref/heads/main"] = {"object": {"sha": OTHER}}
+        with patch.object(tack, "push") as push, self.assertRaisesRegex(
+            ValueError, "Main moved"
+        ):
+            tack.publish("all", BASE, 300, 1)
+        push.assert_not_called()
+
     def test_refresh_one_bot_pr_but_never_replace_a_human_commit(self):
+        self.pr["base"]["sha"] = "f" * 40  # stale API snapshot
         self.routes["pulls?state=open&base=main&per_page=100"] = [[], [self.pr]]
         self.routes["pulls/7"] = self.pr | {"head": self.pr["head"] | {"sha": OTHER}}
         with patch.object(tack, "push", return_value=OTHER) as push:
