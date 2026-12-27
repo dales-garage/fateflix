@@ -1,6 +1,6 @@
 # nixflix GitOps operations
 
-Production is `dales-garage/fateflix` → reviewed `main` → Comin →
+Production is `dales-garage/fateflix` → protected `main` → Comin →
 `nixosConfigurations.nixflix-production`. Comin polls every 60 seconds and uses
 `switch`, making deployments persistent. Reboots are manual. Comin has no
 testing branch configured. The staging output is for limited development
@@ -15,13 +15,14 @@ enables fork processing. Tack owns Nix inputs, so Renovate's Nix manager is disa
 
 Protect `main` with the `CI required` check, strict/up-to-date status checks,
 required PRs (zero additional approving reviews for this single-owner repo),
-and disabled force pushes/deletion. Disable repository automerge. Allow Actions to create PRs, keeping the
-default token read-only; only the update jobs request write permissions.
+and disabled force pushes/deletion. Allow Actions to create PRs. Keep the
+default token read-only and grant write permissions only to the update jobs.
+Tack needs no settings changes or repository-wide auto-merge.
 
 FateFlix consumes upstream through the locked NixFlix source input. See
 [the modular configuration guide](fateflix.md) for the adapter and update process.
-Merge only after the required CI check passes. Production follows reviewed
-`main`; do not point it at a test branch. For a non-activating local build, run
+Merge only after the required CI check passes. Keep production on protected
+`main`. For a non-activating local build, run
 `nix develop -c just build` in the checkout you want to validate.
 
 ### Choosing builds from the Nix dependency graph
@@ -54,15 +55,17 @@ actually ran successfully.
 | Supplemental dependencies | Plex Pass, Apprise digest and ABI-aware Jellyfin catalog | Post-Renovate-merge hook; scheduled/manual fallback |
 | CI tooling | GitHub Actions and runtime versions recognized by that manager | Renovate |
 | Major upgrades | Explicit major releases stay in separate PRs | Renovate; manual review |
-| Upstream nixflix | Reviewed `nixflix` input lock updates and synchronized artifact fingerprint | Tack and the artifact helper |
+| Upstream nixflix | `nixflix` input lock updates and synchronized artifact fingerprint | Tack and the artifact helper |
 | TRaSH/Recyclarr policy and NixOS release channel | Deliberate policy/release changes | Owner; excluded from automatic upgrades |
 
-Tack owns Nix input updates. The [input workflow](dependency-updates.md)
-prepares the Nix locks, native releases, patched NixFlix input and add-on image pins in one weekly PR. Renovate still updates GitHub
-Actions, CI tools, the Caddy plugin commit and application pins.
+The [Tack workflow](dependency-updates.md) runs daily at 11:15 UTC. Scheduled
+and manual `all` runs prepare one PR for Nix locks, native releases, the
+patched NixFlix input and add-on images. Only this combined PR can merge
+automatically. Partial Tack batches, Renovate and supplemental PRs still
+require manual merges.
 
 Renovate allows one active branch/PR at a time, with a daily 06:00–10:59
-America/Chicago window. Merges remain manual. Security alerts may bypass
+America/Chicago window. Security alerts may bypass
 Renovate's regular PR limit.
 
 Renovate owns package discovery through `.github/package-versions.json`:
@@ -126,14 +129,18 @@ The TRaSH and Recyclarr revisions stay fixed in the flake declarations
 and Tack. The host tracks NixOS 26.05. Changes to those choices require
 a separate policy review. The Tack workflow regenerates affected artifacts
 before opening a PR. Resolve adapter patch failures before merging.
-Actions uses `GITHUB_TOKEN`, not a PAT or production credentials;
-token-created commits explicitly dispatch `ci.yml` to run CI automatically. GitHub
-also creates a separate approval-held `pull_request` run for bot-created PRs.
-Live testing found that this can keep the PR blocked even after dispatched CI
-passes. After reviewing the generated diff, approve that specific workflow run;
-GitHub may run CI again. The explicit dispatch does not replace this approval.
-Fully automatic triggering requires separate GitHub App or PAT credentials, which
-this repository does not provision. See
+
+Tack explicitly starts full `ci.yml` through `workflow_dispatch`. It waits for
+that exact run to pass all checks and both host builds, then rechecks the PR
+head and latest `main`. A draft, requested changes or manual edits block the
+merge. If CI fails, the PR stays open. A later daily run can fast-forward
+the unchanged bot branch and dispatch full CI again.
+
+Tack uses `GITHUB_TOKEN` and the normal GitHub merge API with the tested head
+SHA. Branch protections still apply. If GitHub holds a separate `pull_request`
+run for approval, review the diff and approve that run before retrying.
+Token-driven merges may skip ordinary `push` workflows. Comin independently
+polls `main` and deploys the merged commit. See
 [GitHub's workflow-trigger behavior](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow).
 
 CI planning uses Git and repository filenames only. It installs no Nix, fetches

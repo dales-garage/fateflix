@@ -13,7 +13,7 @@ on:
           - images
           - native
   schedule:
-    - cron: '15 11 * * 0'
+    - cron: '15 11 * * *'
 env:
   TACK_BATCH: ${{ inputs.batch || 'all' }}
   NIX_CONFIG: |
@@ -32,41 +32,34 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
-      pull-requests: read
     outputs:
       changed: ${{ steps.diff.outputs.changed }}
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Check for an existing input update
-        id: pending
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          count=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=open&base=main&per_page=100" --jq '.[] | select(.head.repo.full_name == .base.repo.full_name and (.head.ref | startswith("automated/tack-"))) | .number' | wc -l)
-          echo "count=$count" >> "$GITHUB_OUTPUT"
-          if [ "$count" -gt 0 ]; then echo "A Tack update is already open." >> "$GITHUB_STEP_SUMMARY"; fi
       - uses: DeterminateSystems/determinate-nix-action@v3.25.0
-        if: steps.pending.outputs.count == '0'
         with:
           kvm: false
       - name: Resolve inputs and regenerate affected hashes and plugins
-        if: steps.pending.outputs.count == '0' && env.TACK_BATCH != 'native'
-        run: nix shell --inputs-from . nixpkgs#tack nixpkgs#skopeo --command python3 scripts/tack_inputs.py update --batch "$TACK_BATCH"
-      - name: Resolve native releases with Tack and refresh Homepage dependencies
-        if: steps.pending.outputs.count == '0' && (env.TACK_BATCH == 'all' || env.TACK_BATCH == 'native')
+        if: env.TACK_BATCH != 'native'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: nix shell --inputs-from . nixpkgs#tack --command python3 scripts/direct_media.py update
+        run: |
+          PATH=$(env -u GH_TOKEN -u GITHUB_TOKEN nix shell --inputs-from . nixpkgs#tack nixpkgs#skopeo --command printenv PATH)
+          python3 scripts/tack_inputs.py update --batch "$TACK_BATCH"
+      - name: Resolve native releases with Tack and refresh Homepage dependencies
+        if: (env.TACK_BATCH == 'all' || env.TACK_BATCH == 'native')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          PATH=$(env -u GH_TOKEN -u GITHUB_TOKEN nix shell --inputs-from . nixpkgs#tack --command printenv PATH)
+          python3 scripts/direct_media.py update
       - name: Compare selected native packages with upstream releases
-        if: steps.pending.outputs.count == '0'
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/media_versions.py >> "$GITHUB_STEP_SUMMARY"
       - name: Collect only lock data and generated artifacts
-        if: steps.pending.outputs.count == '0'
         id: diff
         run: |
           python3 scripts/tack_inputs.py check
@@ -95,15 +88,19 @@ jobs:
       contents: write
       pull-requests: write
       actions: write
+    outputs:
+      batch: ${{ steps.pr.outputs.batch }}
+      number: ${{ steps.pr.outputs.number }}
+      branch: ${{ steps.pr.outputs.branch }}
+      head: ${{ steps.pr.outputs.head }}
+      ci: ${{ steps.pr.outputs.ci }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
           name: tack-inputs
           path: ${{ runner.temp }}/tack
-      - name: Open a review branch and dispatch CI
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Validate the proposed files against main
         run: |
           test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
           git apply --index "$RUNNER_TEMP/tack/inputs.patch"
@@ -116,9 +113,55 @@ jobs:
           python3 scripts/direct_media.py check --base HEAD
           python3 scripts/tack_inputs.py check
           python3 scripts/renovate-artifacts.py check
-          branch="automated/tack-$TACK_BATCH-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          git switch -c "$branch"
-          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Refresh Nix inputs with Tack'
-          git push origin "HEAD:refs/heads/$branch"
-          gh pr create --base main --head "$branch" --title "Refresh $TACK_BATCH dependencies with Tack" --body "Review native releases, input revisions, image digests and generated hashes. [Native app versions]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID). Comin deploys after merge."
-          gh workflow run ci.yml --ref "$branch" -f full=true
+      - name: Publish one Tack PR and dispatch full CI
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/tack_pr.py publish
+
+  wait:
+    needs: publish
+    if: needs.publish.outputs.batch == 'all' && needs.publish.outputs.ci != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    permissions:
+      actions: read
+    steps:
+      # No checkout or write token while the full suite runs.
+      - name: Wait for the dispatched CI run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CI_ID: ${{ needs.publish.outputs.ci }}
+        run: |
+          set -euo pipefail
+          [[ "$CI_ID" =~ ^[1-9][0-9]*$ ]]
+          echo "Waiting for $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$CI_ID"
+          while true; do
+            result=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CI_ID" --jq 'if .status == "completed" then .conclusion else "waiting" end')
+            case "$result" in
+              success) exit 0 ;;
+              waiting) sleep 45 ;;
+              *) echo "::error::Full CI ended with $result"; exit 1 ;;
+            esac
+          done
+
+  merge:
+    needs: [publish, wait]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      checks: read
+      contents: write
+      pull-requests: read
+      statuses: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Merge only the validated combined Tack commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TACK_PR: ${{ toJSON(needs.publish.outputs) }}
+        run: python3 scripts/tack_pr.py merge

@@ -13,6 +13,11 @@ import tempfile
 import tomllib
 from urllib.request import Request, urlopen
 
+if __name__ == "__main__" and not __package__:
+    from tack_inputs import local_env, resolver_env
+else:
+    from scripts.tack_inputs import local_env, resolver_env
+
 DIRECT = Path("pkgs/direct-media")
 PINS = DIRECT / ".tack/pins.toml"
 LOCK = DIRECT / ".tack/pins.lock.json"
@@ -114,14 +119,6 @@ def verify(lock, previous=None, latest=False):
         print(f"{name}: verified {pin['tag']}")
 
 
-def local_env():
-    return {
-        k: v
-        for k, v in os.environ.items()
-        if k not in {"GH_TOKEN", "GITHUB_TOKEN", "PLEX_PASS_TOKEN"}
-    }
-
-
 def update(pins, current):
     # Tack scaffolding and failed release candidates never enter the checkout.
     with tempfile.TemporaryDirectory() as tmp:
@@ -129,8 +126,11 @@ def update(pins, current):
         (directory / ".tack").mkdir()
         for source in (PINS, LOCK):
             shutil.copyfile(source, directory / ".tack" / source.name)
+        # Keep the local updater anonymous as before. Only the Actions resolver
+        # receives the read-only token used for the GitHub release checks.
+        env = resolver_env() if os.getenv("GITHUB_ACTIONS") == "true" else local_env()
         subprocess.run(
-            ["tack", "update"], cwd=directory, env=local_env(), timeout=900, check=True
+            ["tack", "update"], cwd=directory, env=env, timeout=900, check=True
         )
         candidate = (directory / ".tack" / LOCK.name).read_bytes()
         lock = json.loads(candidate)
@@ -160,11 +160,15 @@ def main():
     previous = None
     if args.base:
         paths = subprocess.check_output(
-            ["git", "ls-tree", "--name-only", args.base, "--", str(LOCK)], text=True
+            ["git", "ls-tree", "--name-only", args.base, "--", str(LOCK)],
+            text=True,
+            env=local_env(),
         )
         if paths.strip():
             previous = json.loads(
-                subprocess.check_output(["git", "show", f"{args.base}:{LOCK}"])
+                subprocess.check_output(
+                    ["git", "show", f"{args.base}:{LOCK}"], env=local_env()
+                )
             )
     validate(pins, lock, previous)
     if args.mode == "update":

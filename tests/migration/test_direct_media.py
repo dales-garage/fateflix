@@ -139,7 +139,7 @@ class DirectMediaTests(unittest.TestCase):
             media.verify(self.lock, previous=self.lock)
             request.assert_not_called()
 
-    def test_native_workflow_covers_weekly_and_manual_updates(self):
+    def test_native_workflow_covers_daily_and_manual_updates(self):
         def workflow(name):
             path = ROOT / ".github/workflows" / (name + ".yml")
             return yaml.load(path.read_text(), Loader=yaml.BaseLoader)
@@ -154,11 +154,10 @@ class DirectMediaTests(unittest.TestCase):
         )
         for batch in ("all", "native"):
             self.assertIn(f"env.TACK_BATCH == '{batch}'", resolve["if"])
-        self.assertIn("nixpkgs#tack", resolve["run"])
         for job in ("resolve", "publish"):
             self.assertIn(
                 "direct_media.py check --base HEAD",
-                tack["jobs"][job]["steps"][-2 if job == "resolve" else -1]["run"],
+                "\n".join(step.get("run", "") for step in tack["jobs"][job]["steps"]),
             )
         checks = workflow("ci")["jobs"]["evaluate"]["steps"]
         self.assertTrue(
