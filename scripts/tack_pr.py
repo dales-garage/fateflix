@@ -216,6 +216,38 @@ def check_publication(run_id, number, head, base=None):
     )
 
 
+def ready_ci(base):
+    """Find the current PR's latest CI run when a completion event was missed."""
+    updates = pending()
+    if len(updates) != 1:
+        return None
+    candidate = updates[0]
+    branch = candidate["head"]["ref"]
+    if not ALL_BRANCH.fullmatch(branch) or candidate["user"]["login"] != BOT:
+        return None
+    pr = api(f"pulls/{candidate['number']}")
+    if pr["state"] != "open" or pr["draft"] or pr["mergeable_state"] != "clean":
+        return None
+    head = pr["head"]["sha"]
+    runs = api(
+        f"actions/workflows/ci.yml/runs?event=pull_request&head_sha={head}&per_page=1"
+    )["workflow_runs"]
+    if not runs:
+        return None
+    run = runs[0]
+    if (
+        run["status"] == "completed"
+        and run["conclusion"] == "success"
+        and run["head_branch"] == branch
+        and run["head_sha"] == head
+        and len(run["pull_requests"]) == 1
+        and run["pull_requests"][0]["number"] == pr["number"]
+        and run["pull_requests"][0]["base"]["sha"] == base
+    ):
+        return int(run["id"])
+    return None
+
+
 def check_ci(ci, base):
     run = api(f"actions/runs/{ci}")
     branch, head = run["head_branch"], run["head_sha"]
@@ -312,7 +344,18 @@ def main():
             for key, value in outputs.items():
                 print(f"{key}={value}", file=f)
     elif sys.argv[1:] == ["merge"]:
-        merge(int(env["TACK_CI"]), env["GITHUB_SHA"])
+        if env["GITHUB_EVENT_NAME"] == "workflow_run":
+            ci = int(env["TACK_CI"])
+        else:
+            require(
+                env["GITHUB_EVENT_NAME"] in ("schedule", "workflow_dispatch"),
+                "Unexpected merge event",
+            )
+            ci = ready_ci(env["GITHUB_SHA"])
+            if ci is None:
+                print("No combined Tack PR with successful current CI is ready.")
+                return
+        merge(ci, env["GITHUB_SHA"])
     else:
         raise SystemExit("Expected publish or merge")
 
