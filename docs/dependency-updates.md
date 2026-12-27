@@ -24,18 +24,39 @@ updating the flake declarations and the corresponding Tack declaration.
 
 The **Update Nix inputs and media images with Tack** workflow runs on Sunday
 at 11:15 UTC. One PR combines NixFlix, the other moving Nix inputs, media
-images and regenerated artifacts so simultaneous jobs cannot compete over
-the same locks. Run it from main with `system`, `nixflix` or `images` to
+images, direct application releases and regenerated artifacts so simultaneous jobs cannot compete over
+the same locks. Run it from main with `system`, `nixflix`, `images` or `native` to
 isolate a failing upstream patch or registry. Resolve any pending Tack PR
 first. Discovery has read-only permissions. A separate publisher checks
 the base and the file allowlist before dispatching full CI on the new branch.
 
 ### Native package selection
 
-SABnzbd runs the package selected by `nixflix.usenetClients.sabnzbd.package`
-from the media input. Komga, Kavita, Homepage and Recyclarr follow the
-unstable channel through Tack. Sonarr follows the host channel. CI evaluates
-the effective packages and checks service commands in the host configurations.
+Homepage, Kavita, Radarr (HD and 4K), Recyclarr and Tautulli use upstream
+stable releases. Their separate Tack project in `pkgs/direct-media/.tack`
+locks downloads as files, so they need no entries in the NixOS flake graph.
+The weekly `all` batch and manual `native` batch both run this resolver.
+
+```console
+nix shell --inputs-from . nixpkgs#tack --command python3 scripts/direct_media.py update
+python3 scripts/direct_media.py verify --base HEAD
+git diff -- pkgs/direct-media
+```
+
+The resolver checks all five versions against GitHub's latest stable releases.
+A missing asset, unexpected tag or changed hash for an existing version stops
+publication. CI verifies changed tags and the published Linux x64 asset digests
+for Radarr, Kavita and Recyclarr. Nix checks every download against its fixed
+hash, builds Homepage and Tautulli from release archives and checks Homepage's
+pnpm dependency hash. The updater refreshes that hash when Homepage changes.
+CI checks the selected versions for both hosts and runs the Radarr and
+Recyclarr integration tests with the same packages. Recyclarr 9 starts its
+server on demand and reads the final private config from `recyclarr.yml`.
+Its TRaSH and template policy inputs stay pinned separately.
+
+SABnzbd runs the media package selected by
+`nixflix.usenetClients.sabnzbd.package`. Komga follows the unstable channel
+and Sonarr follows the host channel.
 The weekly run summary compares 15 selected versions against stable GitHub
 releases. A gap can mean Nixpkgs still needs to package a release. Review
 missing feed data separately. Whisparr Eros follows its Nixpkgs package
@@ -90,7 +111,8 @@ CI rejects newly discovered literal pins or manifest entries without ownership.
 
 | Dependency | Update mechanism |
 | --- | --- |
-| Native services, kernel patches, Python/Node libraries, build and documentation tools | Tack refreshes the three Nixpkgs locks. Host release channel, kernel series and interpreter compatibility remain reviewed choices |
+| Homepage, Kavita, Radarr, Recyclarr and Tautulli | Dedicated Tack fixed files, release checks and package builds |
+| Other native services, kernel patches, Python/Node libraries, build and documentation tools | Tack refreshes the three Nixpkgs locks. Host release channel, kernel series and interpreter compatibility remain reviewed choices |
 | Plex Media Server | The supplemental updater verifies both Linux pins from the authenticated Plex Pass feed |
 | Notifiarr, Maintainerr, Whisparr v2, Caddy replace-response | Renovate discovers versions/commits; the trusted artifact helper generates source and dependency hashes |
 | Kometa, Tracearr, Ryot, SeerrNG pilot and their three data services | Stable registry tags and digests via Skopeo in the Tack workflow |

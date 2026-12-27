@@ -15,9 +15,11 @@ let
   };
   channel = import inputs.nixpkgs packageOptions;
   media = import inputs.nixpkgs-media packageOptions;
+  direct = import ../../pkgs/direct-media { inherit channel media; };
   arr = import ../../lib/arr-packages.nix { inherit pkgs media channel; };
 in
 {
+  imports = [ ../../pkgs/direct-media/recyclarr-service.nix ];
   options.fateflix.media.whisparrEros = lib.mkOption {
     type = lib.types.bool;
     default = config.fateflix.host.role == "production";
@@ -43,13 +45,13 @@ in
     nixpkgs.overlays = [ (_final: _prev: { inherit (channel) komga; }) ];
     services = {
       autobrr.package = media.autobrr;
-      kavita.package = channel.kavita;
-      homepage-dashboard.package = channel.homepage-dashboard;
-      recyclarr.package = channel.recyclarr;
+      kavita.package = direct.kavita;
+      homepage-dashboard.package = direct.homepage;
+      recyclarr.package = direct.recyclarr;
       # Bazarr 1.6.2 explicitly supports Python through 3.13, while this package
       # set defaults to 3.14. Track current patches of the supported interpreter.
       bazarr.package = media.bazarr.override { python3Packages = media.python313Packages; };
-      tautulli.package = media.tautulli;
+      tautulli.package = direct.tautulli;
       audiobookshelf.package = media.audiobookshelf;
       plex.package = import ../../pkgs/plex-pass { pkgs = media; };
       whisparr.package =

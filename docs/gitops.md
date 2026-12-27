@@ -48,6 +48,7 @@ actually ran successfully.
 | Group | Updates | Owner |
 | --- | --- | --- |
 | System dependencies | Nix inputs and derived Caddy and Navidrome artifacts | Tack and the artifact helper |
+| Native releases | Homepage, Kavita, Radarr, Recyclarr and Tautulli | Tack fixed files and upstream release verification |
 | Media applications | Mylar3, Stash and Shelfarr images, Maintainerr, Notifiarr and Whisparr v2 | Renovate plus artifact helper |
 | Media add-ons | Kometa, Tracearr, Ryot, SeerrNG pilot and their data services | Skopeo in the Tack workflow |
 | Supplemental dependencies | Plex Pass, Apprise digest and ABI-aware Jellyfin catalog | Post-Renovate-merge hook; scheduled/manual fallback |
@@ -57,7 +58,7 @@ actually ran successfully.
 | TRaSH/Recyclarr policy and NixOS release channel | Deliberate policy/release changes | Owner; excluded from automatic upgrades |
 
 Tack owns Nix input updates. The [input workflow](dependency-updates.md)
-prepares both lock files, the patched NixFlix input and the add-on image pins in one weekly PR. Renovate still updates GitHub
+prepares the Nix locks, native releases, patched NixFlix input and add-on image pins in one weekly PR. Renovate still updates GitHub
 Actions, CI tools, the Caddy plugin commit and application pins.
 
 Renovate allows one active branch/PR at a time, with a daily 06:00–10:59

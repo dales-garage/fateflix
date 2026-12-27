@@ -159,8 +159,24 @@ def audit(root):
         entries.append(entry)
         if entry["owner"] == "unclassified":
             unknown.append(entry)
+    direct_lock = "pkgs/direct-media/.tack/pins.lock.json"
+    for name, pin in json.loads((root / direct_lock).read_text()).items():
+        if name != "$declared":
+            entries.append(
+                {
+                    "path": direct_lock,
+                    "name": name,
+                    "pin": pin["tag"],
+                    "owner": "tack-releases",
+                }
+            )
     entries.extend(
         [
+            {
+                "path": "pkgs/direct-media/homepage-deps.json",
+                "owner": "tack-releases",
+                "reason": "Regenerate the pnpm store hash alongside Homepage releases.",
+            },
             {
                 "path": CATALOG,
                 "owner": "supplemental",
@@ -179,7 +195,7 @@ def audit(root):
             {
                 "path": "capabilities/, docs/default.nix, modules/flake/outputs.nix",
                 "owner": "tack",
-                "reason": "Native services, kernel patches, Python/Node dependencies and documentation tools follow the three locked nixpkgs package sets.",
+                "reason": "Other native services, kernel patches, Python/Node dependencies and documentation tools follow the three locked nixpkgs package sets.",
             },
         ]
     )

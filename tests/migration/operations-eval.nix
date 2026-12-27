@@ -6,6 +6,7 @@
 }:
 let
   cfg = host.config;
+  pins = builtins.fromJSON (builtins.readFile ../../pkgs/direct-media/.tack/pins.lock.json);
   roles = [
     cfg
     staging.config
@@ -96,17 +97,21 @@ assert builtins.all (
   in
   pkgs.lib.versionAtLeast downloader.version "5.2.0"
   && pkgs.lib.hasPrefix "${pkgs.lib.getExe downloader} -f " role.systemd.services.sabnzbd.serviceConfig.ExecStart
-  && profiles.version == pkgs.recyclarr.version
-  && pkgs.lib.hasPrefix "${pkgs.lib.getExe profiles} sync " role.systemd.services.recyclarr.serviceConfig.ExecStart
+  && profiles.version == pins.recyclarr.version
+  && role.nixflix.radarr.package.version == pins.radarr.version
+  && role.nixflix.radarr-4k.package == role.nixflix.radarr.package
+  && role.services.tautulli.package.version == pins.tautulli.version
+  && role.services.kavita.package.version == pins.kavita.version
+  && role.services.homepage-dashboard.package.version == pins.homepage.version
+  && pkgs.lib.hasInfix "recyclarr/recyclarr.yml" role.systemd.services.recyclarr.preStart
+  && role.systemd.services.recyclarr.serviceConfig.ExecStart == "${pkgs.lib.getExe profiles} sync"
 ) roles;
 assert host.pkgs.komga.version == pkgs.komga.version;
 assert cfg.systemd.services.komga.serviceConfig.ExecStart == pkgs.lib.getExe host.pkgs.komga;
 assert builtins.all
   (
     name:
-    cfg.services.${name}.package.version == pkgs.${name}.version
-    &&
-      cfg.systemd.services.${name}.serviceConfig.ExecStart == pkgs.lib.getExe cfg.services.${name}.package
+    cfg.systemd.services.${name}.serviceConfig.ExecStart == pkgs.lib.getExe cfg.services.${name}.package
   )
   [
     "kavita"

@@ -142,6 +142,7 @@ class CoverageTests(unittest.TestCase):
                 "renovate.json",
                 "hosts/nixflix/containers.json",
                 "flake.lock",
+                "pkgs/direct-media/.tack/pins.lock.json",
                 ".github/package-versions.json",
                 ".github/workflows/ci.yml",
                 ".github/requirements-ci.txt",
