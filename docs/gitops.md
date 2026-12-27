@@ -17,7 +17,7 @@ Protect `main` with the `CI required` check, strict/up-to-date status checks,
 required PRs (zero additional approving reviews for this single-owner repo),
 and disabled force pushes/deletion. Allow Actions to create PRs. Keep the
 default token read-only and grant write permissions only to the update jobs.
-Tack needs no settings changes or repository-wide auto-merge.
+Tack does not require repository-wide auto-merge.
 
 FateFlix consumes upstream through the locked NixFlix source input. See
 [the modular configuration guide](fateflix.md) for the adapter and update process.
@@ -130,18 +130,34 @@ and Tack. The host tracks NixOS 26.05. Changes to those choices require
 a separate policy review. The Tack workflow regenerates affected artifacts
 before opening a PR. Resolve adapter patch failures before merging.
 
-Tack explicitly starts full `ci.yml` through `workflow_dispatch`. It waits for
-that exact run to pass all checks and both host builds, then rechecks the PR
-head and latest `main`. A draft, requested changes or manual edits block the
-merge. If CI fails, the PR stays open. A later daily run can fast-forward
-the unchanged bot branch and dispatch full CI again.
+Each Tack PR runs full CI once through the normal pull request checks.
+GitHub requires a maintainer to select **Approve workflows to run** on PRs
+opened or refreshed with the built-in Actions token. Check the proposed
+generated changes first. A separate manual CI dispatch cannot satisfy this
+requirement.
 
-Tack uses `GITHUB_TOKEN` and the normal GitHub merge API with the tested head
-SHA. Branch protections still apply. GitHub can report an unstable PR when
-it holds a duplicate `pull_request` event for approval. Tack recognizes only
-one such bot event for the same CI workflow, branch and commit with zero
-jobs across all attempts. The full dispatch and every check and status
-must still pass. Tack never approves that event or overrides a blocked PR.
+For unattended CI, use a private [organization App with workload
+federation](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/workload-federation-in-github-apps).
+Install it only on `dales-garage/fateflix` with read/write access to Contents
+and Pull requests. Leave protection bypasses disabled. Restrict its trust
+policy to this repository, `.github/workflows/tack.yml`, `refs/heads/main`
+and only `schedule` and `workflow_dispatch`. With no Tack PR open, set the
+Actions repository variables `TACK_APP_CLIENT_ID` and `TACK_APP_SLUG`
+(the slug excludes `[bot]`). No private key is needed. The publisher checks
+the identity and uses the short-lived App token for both PR creation and
+branch pushes. Leave both variables unset to keep the maintainer prompt.
+
+When PR CI succeeds, **Merge tested Tack updates** runs only trusted code
+from `main`. It verifies the PR number and commit against the successful
+Tack publisher's artifact name without downloading the artifact. It also
+requires both host builds, all CI jobs, checks and statuses to pass, a
+clean protected PR and an unchanged base and head. It requests a normal
+merge with the tested commit SHA. A draft, requested changes or manual
+edits block merging. If CI fails the PR stays open. The next daily run can
+refresh the same unedited bot PR after checking its previous publication
+record. Records expire after seven days. If a record is missing or expired,
+review and close the stale PR before running the combined updater again.
+
 Token-driven merges may skip ordinary `push` workflows. Comin independently
 polls `main` and deploys the merged commit. See
 [GitHub's workflow-trigger behavior](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow).

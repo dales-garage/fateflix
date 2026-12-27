@@ -12,7 +12,7 @@
   "tracearr": "ghcr.io/connorgallopo/tracearr:3.4.0@sha256:e40dd4576ff3278f8b2d134a7587745ecabce5d934780b5edb507da2dc47acea",
   "tracearr-db": "docker.io/timescale/timescaledb-ha:pg18.4-ts2.29.1@sha256:26a7598a17939878a388864a8faea56f4b90558163b28cfa0e73600091689c82",
   "tracearr-redis": "docker.io/library/redis:8.12.2-alpine3.23@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2",
-  "ryot": "ghcr.io/ignisda/ryot:v10.7.2@sha256:bcca45573ddd67e236b4910a8e8bbfc652198d03a209779b0d148cdd972146d4",
+  "ryot": "ghcr.io/ignisda/ryot:v10.7.4@sha256:3fb34d00ba3c7f8bb30d8f169195cd30d6215a6f80a1d24677ba0bf00a1796b6",
   "ryot-db": "docker.io/library/postgres:18.7-alpine3.24@sha256:35e905948140421ac0f2eb620a4c387d3d9de12d20e6654f14917dbd2851e0df",
   "tautulli": "lscr.io/linuxserver/tautulli@sha256:4d764be0f66532f6820a82aa365e530414f50f462410ce0949edd3fc22ccb9d5",
   "seerrng-pilot": "ghcr.io/snapetech-org/seerrng:v3.72.77@sha256:6955884442605190317ee0986014781c94bef346f4353c0daeb44fb252502892"

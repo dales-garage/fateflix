@@ -26,10 +26,12 @@ The **Update Nix inputs and media images with Tack** workflow runs daily at
 11:15 UTC. Scheduled runs and manual `all` runs from `main` combine NixFlix,
 other moving Nix inputs, media images, native releases and generated files
 in one PR. Discovery is read-only. A separate publisher checks the base and
-allowed files before dispatching full CI on the proposed commit.
+allowed files before opening or refreshing the PR. With GitHub's built-in
+token, a maintainer must select **Approve workflows to run** on that commit
+to start CI. See [the merge policy](gitops.md).
 
 Only the combined PR created by the bot can merge automatically. The exact
-dispatched run must pass all checks and both host builds against the latest
+PR run must pass all checks and both host builds against the latest
 `main`. Failed CI leaves the PR open. The next daily run can fast-forward
 the same branch and retry full CI only if nobody has edited the bot's PR.
 Draft status, requested changes or manual edits block automatic merging.

@@ -22,6 +22,11 @@ concurrency:
   cancel-in-progress: true
 
 env:
+  # Both validation planning and Nix graph selection must run the full suite.
+  CI_FULL: >-
+    ${{ inputs.full || (github.event_name == 'pull_request' &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        startsWith(github.head_ref, 'automated/tack-')) }}
   PYTHONUNBUFFERED: '1'
   GC_FREE_SPACE_DIVISOR: '16'
   GC_INITIAL_HEAP_SIZE: '104857600'
@@ -42,37 +47,11 @@ jobs:
       production: ${{ steps.plan.outputs.production }}
       gitops: ${{ steps.plan.outputs.gitops }}
       renovate: ${{ steps.plan.outputs.renovate }}
-    permissions:
-      contents: read
-      actions: read
-      checks: read
-      pull-requests: read
-      statuses: read
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Inspect the public Tack PR checks with a read-only workflow token
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          python3 - <<'PY'
-          from scripts import tack_pr as t
-          head = "56dc996890bad9248cc30e5e360d2e72229f0b84"
-          p = t.api("pulls/157")
-          print("Ready", p["mergeable"], p["mergeable_state"], p["head"]["sha"] == head)
-          r = t.api(f"actions/runs?head_sha={head}&per_page=100", pages=True)
-          for page in r:
-              print("Total",page["total_count"])
-              for a in page["workflow_runs"][:6]:
-                  print("Run", a["id"],a["path"],a["status"],a["conclusion"],a["actor"]["login"],a["head_branch"],a["event"],a["head_sha"]==head,a["head_repository"]["full_name"])
-          for page in t.api(f"commits/{head}/check-suites?per_page=100", pages=True):
-              for a in page["check_suites"][:6]:
-                  print("Suite",a["id"],a["app"]["slug"],a["status"],a["conclusion"],a["latest_check_runs_count"])
-          print("Held jobs",t.api("actions/runs/52159722050/jobs?filter=all&per_page=100")["total_count"])
-          print("Duplicate confirmed", t.empty_pr_trigger(52159724946,p["head"]["ref"],head))
-          PY
       - name: Check all Tack pins against the deployment lock
         run: python3 scripts/tack_inputs.py check
       - name: Validate native release pins and Homepage dependency hash
@@ -88,7 +67,6 @@ jobs:
         env:
           CI_BASE_SHA: ${{ github.event.merge_group.base_sha || github.event.pull_request.base.sha || github.event.before }}
           CI_EVENT: ${{ github.event_name }}
-          CI_FULL: ${{ inputs.full || false }}
         run: |
           python=python3
           if ! python3 -c 'import yaml' && python3 -m venv "$RUNNER_TEMP/ci-plan" &&
@@ -242,7 +220,6 @@ jobs:
         id: graph
         env:
           CI_PLAN: ${{ toJSON(needs.prepare.outputs) }}
-          CI_FULL: ${{ inputs.full || false }}
           GH_TOKEN: ${{ github.token }}
         run: |
           python=python3

@@ -101,6 +101,10 @@ class TackWorkflowTests(unittest.TestCase):
             (ROOT / ".github/workflows/tack.yml").read_text(), Loader=yaml.BaseLoader
         )
         self.jobs = self.workflow["jobs"]
+        self.merger = yaml.load(
+            (ROOT / ".github/workflows/tack-merge.yml").read_text(),
+            Loader=yaml.BaseLoader,
+        )
 
     def commands(self, job):
         return "\n".join(step.get("run", "") for step in self.jobs[job]["steps"])
@@ -126,22 +130,85 @@ class TackWorkflowTests(unittest.TestCase):
         self.assertIn("media_images.py publish --base HEAD", publish)
         self.assertIn("python3 scripts/tack_pr.py publish", publish)
 
-    def test_only_combined_updates_wait_for_ci_before_merge(self):
-        wait = self.jobs["wait"]
-        self.assertEqual(wait["needs"], "publish")
-        self.assertEqual(wait["permissions"], {"actions": "read"})
+    def test_only_combined_updates_issue_merge_receipts(self):
+        self.assertEqual(set(self.jobs), {"resolve", "publish"})
+        publisher = self.jobs["publish"]
+        self.assertEqual(publisher["permissions"]["actions"], "read")
+        receipt = publisher["steps"][-1]
+        self.assertEqual(receipt["if"], "env.TACK_BATCH == 'all'")
+        self.assertTrue(receipt["uses"].startswith("actions/upload-artifact@"))
         self.assertEqual(
-            wait["if"],
-            "needs.publish.outputs.batch == 'all' && needs.publish.outputs.ci != ''",
+            receipt["with"]["name"],
+            "tack-pr-${{ steps.pr.outputs.number }}-${{ steps.pr.outputs.head }}",
         )
-        self.assertIn("actions/runs/$CI_ID", self.commands("wait"))
-        merge = self.jobs["merge"]
-        self.assertEqual(set(merge["needs"]), {"publish", "wait"})
-        self.assertNotIn("always()", merge.get("if", ""))
-        self.assertIn("python3 scripts/tack_pr.py merge", self.commands("merge"))
+        self.assertEqual(receipt["with"]["if-no-files-found"], "error")
+
+    def test_optional_federated_publisher_uses_one_identity_for_push_and_pr(self):
+        job = self.jobs["publish"]
+        self.assertEqual(job["permissions"]["id-token"], "write")
+        self.assertEqual(job["steps"][0]["with"]["persist-credentials"], "false")
+        app, publish = job["steps"][-3:-1]
+        self.assertEqual(app["if"], "vars.TACK_APP_CLIENT_ID != ''")
+        self.assertRegex(app["uses"], r"^actions/create-github-app-token@[0-9a-f]{40}$")
+        self.assertEqual(
+            app["with"],
+            {
+                "client-id": "${{ vars.TACK_APP_CLIENT_ID }}",
+                "permission-contents": "write",
+                "permission-pull-requests": "write",
+            },
+        )
+        self.assertEqual(
+            publish["env"]["GH_TOKEN"], "${{ steps.app.outputs.token || github.token }}"
+        )
+        self.assertIn('test "$ACTUAL_SLUG" = "$TACK_APP_SLUG"', publish["run"])
+        self.assertIn("gh auth git-credential", publish["run"])
+        merge = self.merger["jobs"]["merge"]["steps"][-1]
+        self.assertEqual(merge["env"]["TACK_APP_SLUG"], publish["env"]["TACK_APP_SLUG"])
+        self.assertEqual(merge["env"]["GH_TOKEN"], "${{ github.token }}")
+
+    def test_tack_prs_request_full_ci_in_both_planning_stages(self):
+        ci = yaml.load(
+            (ROOT / ".github/workflows/ci.yml").read_text(), Loader=yaml.BaseLoader
+        )
+        full = ci["env"]["CI_FULL"]
+        self.assertIn("inputs.full", full)
+        self.assertIn("github.event_name == 'pull_request'", full)
+        self.assertIn(
+            "github.event.pull_request.head.repo.full_name == github.repository", full
+        )
+        self.assertIn("startsWith(github.head_ref, 'automated/tack-')", full)
+        for job in ("prepare", "graph"):
+            steps = ci["jobs"][job]["steps"]
+            self.assertTrue(any('"$CI_FULL"' in s.get("run", "") for s in steps))
+            self.assertFalse(any("CI_FULL" in s.get("env", {}) for s in steps))
+
+    def test_merge_only_follows_successful_same_repo_pr_ci(self):
+        self.assertEqual(
+            self.merger["on"],
+            {
+                "workflow_run": {
+                    "workflows": ["CI"],
+                    "types": ["completed"],
+                    "branches": ["automated/tack-all-*"],
+                }
+            },
+        )
+        merge = self.merger["jobs"]["merge"]
+        for guard in (
+            "github.ref == 'refs/heads/main'",
+            "github.event.workflow_run.head_repository.full_name == github.repository",
+            "github.event.workflow_run.event == 'pull_request'",
+            "github.event.workflow_run.conclusion == 'success'",
+        ):
+            self.assertIn(guard, merge["if"])
+        self.assertEqual(len(merge["steps"]), 2)
+        step = merge["steps"][-1]
+        self.assertEqual(step["env"]["TACK_CI"], "${{ github.event.workflow_run.id }}")
+        self.assertEqual(step["run"], "python3 scripts/tack_pr.py merge")
 
     def test_merge_uses_the_trusted_workflow_commit_and_minimal_permissions(self):
-        merge = self.jobs["merge"]
+        merge = self.merger["jobs"]["merge"]
         self.assertEqual(
             merge["permissions"],
             {
