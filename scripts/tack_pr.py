@@ -222,6 +222,31 @@ def check_ci(ci, branch, head):
     )
 
 
+def empty_pr_trigger(ci, branch, head):
+    """GitHub can hold a second, jobless CI event when Actions opens a PR."""
+    runs = [
+        run
+        for page in api(f"actions/runs?head_sha={head}&per_page=100", pages=True)
+        for run in page["workflow_runs"]
+    ]
+    if len(runs) != 2 or sum(run["id"] == ci for run in runs) != 1:
+        return False
+    duplicate = next(run for run in runs if run["id"] != ci)
+    if not (
+        duplicate["event"] == "pull_request"
+        and duplicate["path"] == ".github/workflows/ci.yml"
+        and duplicate["head_repository"]["full_name"] == REPO
+        and duplicate["head_branch"] == branch
+        and duplicate["head_sha"] == head
+        and duplicate["actor"]["login"] == BOT
+        and duplicate["status"] == "completed"
+        and duplicate["conclusion"] == "action_required"
+    ):
+        return False
+    jobs = api(f"actions/runs/{duplicate['id']}/jobs?filter=all&per_page=100")
+    return jobs["total_count"] == 0 and jobs["jobs"] == []
+
+
 def merge(outputs, base):
     branch, head = outputs["branch"], outputs["head"]
     require(
@@ -229,7 +254,8 @@ def merge(outputs, base):
         "Only combined Tack updates can merge automatically",
     )
     number = int(outputs["number"])
-    check_ci(int(outputs["ci"]), branch, head)
+    ci = int(outputs["ci"])
+    check_ci(ci, branch, head)
     # GitHub computes mergeability asynchronously after a base or check change.
     for delay in (0, 3, 6, 12):
         time.sleep(delay)
@@ -237,8 +263,15 @@ def merge(outputs, base):
         if pr["mergeable"] is not None and pr["mergeable_state"] != "unknown":
             break
     check_pr(pr, branch, head, base)
+    # The full dispatch, all checks and statuses must already have passed.
+    # Do not approve the duplicate run or change any protection settings.
+    state = pr["mergeable_state"]
     require(
-        pr["mergeable"] is True and pr["mergeable_state"] == "clean",
+        pr["mergeable"] is True
+        and (
+            state == "clean"
+            or (state == "unstable" and empty_pr_trigger(ci, branch, head))
+        ),
         "PR is not ready under branch protection",
     )
     require(api("git/ref/heads/main")["object"]["sha"] == base, "Main moved during CI")
