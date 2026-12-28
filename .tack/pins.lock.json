@@ -86,9 +86,9 @@
     "type": "github",
     "owner": "kiriwalawren",
     "repo": "nixflix",
-    "rev": "05aa925f1cd3a9c9002abc188eb7f44d2307fbb9",
-    "narHash": "sha256-l2zndiaHobttl0wGB1sCx3O7uvLbTy26fYff8TH4pss=",
-    "lastModified": 1797918632,
+    "rev": "9cf2dda697b7034d3bcd54f296f2da3b8eeb426c",
+    "narHash": "sha256-RYf/DfZQ1XTTEVACMkb7AtENrPZ4NBu5nL1xK4UCcz8=",
+    "lastModified": 1798416903,
     "public": true
   },
   "nixpkgs": {
@@ -113,9 +113,9 @@
     "type": "github",
     "owner": "NixOS",
     "repo": "nixpkgs",
-    "rev": "5fd106d9710aae44564e606336b9ab7d1132f937",
-    "narHash": "sha256-TEiH5eeMBaaPLQ6waenXOpwWex3xQ1zB+Zxirpfi2dM=",
-    "lastModified": 1798408698,
+    "rev": "9f76efa61f5219206cec369f77af8f67cf3e5a7e",
+    "narHash": "sha256-daXzgshTKXemf87Dtu2qu9xhqPMLYBFVIdl9l0S0Vs4=",
+    "lastModified": 1798419674,
     "public": true
   },
   "quadlet-nix": {
