@@ -2465,6 +2465,7 @@
     "description": "Adds support for plugins to change jellyfin-web content without actually modifying the files directly but intercepts the requests for the served data.",
     "guid": "5e87cc92-571a-4d8d-8d98-d2d4147f9f90",
     "imageUrl": "https://raw.githubusercontent.com/IAmParadox27/jellyfin-plugin-file-transformation/main/src/logo.png",
+    "overview": "Adds support for plugins to change jellyfin-web content without actually modifying the files directly but intercepts the requests for the served data.",
     "owner": "IAmParadox27",
     "versions": [
       {
@@ -7113,6 +7114,42 @@
     "owner": "iCosiSenpai",
     "versions": [
       {
+        "changelog": "Corretto: dentro Jellyfin la pagina poteva restare ancora ferma sul logo, per due motivi esterni a NeverFin. Entrando e uscendo dalle pagine, a volte Jellyfin inciampa e non dice alla pagina che è stata aperta; e carica lo script dei plugin in un modo che il browser, o una sua estensione, può rifiutare senza dirlo. Ora NeverFin parte da solo e non dipende più da nessuno dei due. Se proprio non riesce ad aprirsi lo dice subito, con il motivo e un collegamento a NeverFin da solo. L’aggiornamento conserva tutto.",
+        "checksum": "001d82ac3cdbd932df95b2e05883a057",
+        "hash": "sha256-kDAr6IzleyLretJFvcuiJNBczIrr9dhjt2djhM53t9g=",
+        "sourceUrl": "https://github.com/iCosiSenpai/neverfin/releases/download/v0.11.3/neverfin_0.11.3.0.zip",
+        "targetAbi": "12.0.0.0",
+        "timestamp": "2026-12-27T21:13:50Z",
+        "version": "0.11.3.0"
+      },
+      {
+        "changelog": "Corretto: la pagina poteva restare ferma sul logo per sempre, quando uno dei suoi file si perdeva per strada o era quello vecchio tenuto dal browser o da un servizio come Cloudflare. Ora ogni versione ha indirizzi tutti suoi, quindi vecchio e nuovo non si mescolano, e se qualcosa non arriva NeverFin riprova da solo. Se proprio non riesce ad aprirsi lo dice e mostra “Riprova”. Provato anche con il motore di Safari. L’aggiornamento conserva tutto.",
+        "checksum": "ac12b7635c27f3ae7ff264f6d7d54a8e",
+        "hash": "sha256-1QM867K+UUPBTu/0cQAuXFbte1Q9b6oqWA9cOsahw2k=",
+        "sourceUrl": "https://github.com/iCosiSenpai/neverfin/releases/download/v0.11.2/neverfin_0.11.2.0.zip",
+        "targetAbi": "12.0.0.0",
+        "timestamp": "2026-12-27T17:35:39Z",
+        "version": "0.11.2.0"
+      },
+      {
+        "changelog": "Pagine molto più veloci: con un telefono medio le tue serie compaiono in 1,2 secondi invece di 2,1 la prima volta, e in 0,8 invece di 1,9 le volte dopo. Cercare un titolo in una libreria grande è circa quattro volte più rapido. Il tasto indietro torna alla scheda di prima invece di uscire, e se cambi una scelta senza salvarla la pagina te lo ricorda. Corretti: conferme nascoste dietro la barra in basso sul telefono, un logo tagliato in alto su alcune finestre, e le stagioni finite più vecchie che con tante serie poco chiare non venivano raggiunte. L’aggiornamento conserva tutto.",
+        "checksum": "dd3fdace30398b9100397d5bdfe4ae21",
+        "hash": "sha256-HSz2CGm7aDWnuy1Xd90oAmDh3zC+lwawYzK1LSNQPmk=",
+        "sourceUrl": "https://github.com/iCosiSenpai/neverfin/releases/download/v0.11.1/neverfin_0.11.1.0.zip",
+        "targetAbi": "12.0.0.0",
+        "timestamp": "2026-12-27T02:25:59Z",
+        "version": "0.11.1.0"
+      },
+      {
+        "changelog": "Una app sola, che si capisce. «Non disponibile» non compare più: se il capitolo esatto non si sa, NeverFin dice da dove ripartire senza perdere niente, e se l’anime ha raccontato tutta la storia lo dice. Le serie senza ID si riconoscono dal titolo, anche quelle che aggiungerai, solo quando titolo e anno sono proprio quelli. Pannello di controllo e /NeverFin aprono la stessa cosa: Serie, Notifiche, Gestione e Aiuto. La prima volta una configurazione guidata chiede lingua, dove scriverti e che cosa dirti: si salta con un tocco e si ripete quando vuoi. Una «i» spiega le voci difficili. La lingua si sceglie: automatica, italiano o inglese. NeverFin può stare fra le app del telefono e del computer, con i passi per installarla. Le pagine sono orizzontali sugli schermi larghi e verticali sul telefono. L’aggiornamento conserva tutto. Versione di prova: Discord ed email non sono ancora provati con account veri.",
+        "checksum": "82dde0388e1434a257b4bab28c50977b",
+        "hash": "sha256-NJovYyG7fRpFNzFJwmGeKq/Y1X38H0TjXm05TuHcQhQ=",
+        "sourceUrl": "https://github.com/iCosiSenpai/neverfin/releases/download/v0.11.0/neverfin_0.11.0.0.zip",
+        "targetAbi": "12.0.0.0",
+        "timestamp": "2026-12-26T21:37:23Z",
+        "version": "0.11.0.0"
+      },
+      {
         "changelog": "Tutta la storia, non solo la stagione dopo: chi finisce la terza stagione viene a sapere anche dello spin-off della prima, subito e poi fra le novità. Ogni scelta si può cambiare: quali opere, quali novità, e se una stagione è finita all’ultimo episodio o quando li hai visti tutti; un esempio accanto cambia con te. Puoi seguire a mano qualsiasi anime, anche non ancora uscito, e aggiungere con un tocco le serie finite prima. Ogni serie dice subito che cosa c’è dopo. Quello che la tua libreria dà per visto, e i film che raccontano di nuovo una stagione, non vengono più proposti. Le pagine sono divise in schede, con le copertine della tua libreria. L’aggiornamento conserva tutto. Versione di prova: Discord ed email non sono ancora provati con account veri.",
         "checksum": "178617c888e29130e6064b20a3c27b18",
         "hash": "sha256-jmRWwzCA/N+v+5ZIH7EURr789rAA5gFUhopG8WOXynk=",
@@ -9300,6 +9337,60 @@
     "owner": "NekoShinobi",
     "versions": [
       {
+        "changelog": "Merge pull request #8 from NekoShinobi/agent/dotnet-claude-agent/619e3a7e7680\n\nConfigurable screenshot and clip limits",
+        "checksum": "DDCE7B63E02954D71FC11CAAB09ECD64",
+        "hash": "sha256-SCnKXjOyDGoRMtfna2LV6lyc4KHUuWTWG49O909fwMA=",
+        "sourceUrl": "https://github.com/NekoShinobi/jellyfin-plugin-screenshot/releases/download/2.2.11.37/Jellyfin.Plugin.Screenshot_3.2.11.37.zip",
+        "targetAbi": "12.0.0.0",
+        "timestamp": "2026-12-27T04:09:11Z",
+        "version": "3.2.11.37"
+      },
+      {
+        "changelog": "Merge pull request #7 from NekoShinobi/fix/start-at-zero-timestamps\n\nFix clips and subtitles for files whose timestamps start late",
+        "checksum": "E615031D12297F656D2342B3C1CEB182",
+        "hash": "sha256-zl72fC49ExWJPLvv2aSpyjXSe5JOzjekJuC/nwB3xks=",
+        "sourceUrl": "https://github.com/NekoShinobi/jellyfin-plugin-screenshot/releases/download/2.2.11.34/Jellyfin.Plugin.Screenshot_3.2.11.34.zip",
+        "targetAbi": "12.0.0.0",
+        "timestamp": "2026-12-27T04:00:48Z",
+        "version": "3.2.11.34"
+      },
+      {
+        "changelog": "Merge pull request #6 from NekoShinobi/agent/dotnet-claude-agent/8b9c336bdb36\n\nKeep access tokens out of screenshot and clip URLs",
+        "checksum": "984160BE4882EBB23D578AB395ECBC5E",
+        "hash": "sha256-EwKVCetvfNz/p0fJNIfE4I2CoRHeph8sIrCaTLl/3Es=",
+        "sourceUrl": "https://github.com/NekoShinobi/jellyfin-plugin-screenshot/releases/download/2.2.11.32/Jellyfin.Plugin.Screenshot_3.2.11.32.zip",
+        "targetAbi": "12.0.0.0",
+        "timestamp": "2026-12-27T03:49:27Z",
+        "version": "3.2.11.32"
+      },
+      {
+        "changelog": "Merge pull request #5 from NekoShinobi/agent/dotnet-claude-agent/6a8f67555bbe\n\nStart the screenshot FFmpeg timeout when FFmpeg starts",
+        "checksum": "B5752823E9AD00791B98202B1BDD9A45",
+        "hash": "sha256-J4M0UqnC6v1652NrAjTyd6ykD75Y/UI/UR4hF9KDj3c=",
+        "sourceUrl": "https://github.com/NekoShinobi/jellyfin-plugin-screenshot/releases/download/2.2.11.30/Jellyfin.Plugin.Screenshot_3.2.11.30.zip",
+        "targetAbi": "12.0.0.0",
+        "timestamp": "2026-12-27T03:47:56Z",
+        "version": "3.2.11.30"
+      },
+      {
+        "changelog": "Merge pull request #4 from NekoShinobi/agent/dotnet-claude-agent/0a9b36c1edf3\n\nTone-map HDR screenshots and use embedded subtitle fonts",
+        "checksum": "5C477EE6E3A08768226F1927BD4B8172",
+        "hash": "sha256-MD4pT367N8utNuohBga8xTnZgFkNaCwrZJ3IuYHgBwc=",
+        "sourceUrl": "https://github.com/NekoShinobi/jellyfin-plugin-screenshot/releases/download/2.2.11.27/Jellyfin.Plugin.Screenshot_3.2.11.27.zip",
+        "targetAbi": "12.0.0.0",
+        "timestamp": "2026-12-27T03:26:39Z",
+        "version": "3.2.11.27"
+      },
+      {
+        "changelog": "Merge pull request #3 from NekoShinobi/deps/bundle-updates\n\nchore(deps): update dependencies",
+        "checksum": "DEDA70B7892D5D55403DB40AD26FCC9B",
+        "hash": "sha256-4A2gXg5wbTte4aU5nfEaz06pz7HzhQpnZ3FXRtxxeDo=",
+        "sourceUrl": "https://github.com/NekoShinobi/jellyfin-plugin-screenshot/releases/download/2.2.11.25/Jellyfin.Plugin.Screenshot_3.2.11.25.zip",
+        "targetAbi": "12.0.0.0",
+        "timestamp": "2026-12-26T22:33:07Z",
+        "version": "3.2.11.25"
+      },
+      {
         "changelog": "Adding translations.",
         "checksum": "1B634743FFA05F63DE96CEEB1B98E31A",
         "hash": "sha256-EX9EqAp+NRHDBz/rxl313oiZkamKdC3QkXg6QflmZOI=",
@@ -9824,6 +9915,15 @@
     "overview": "Segment editing UI embedded as a plugin page",
     "owner": "Intro Skipper",
     "versions": [
+      {
+        "changelog": "- See the full changelog at [GitHub](https://github.com/intro-skipper/segment-editor-plugin/blob/master/CHANGELOG.md)",
+        "checksum": "00e1d73916314ec93337ad63209a12f5",
+        "hash": "sha256-TDK+4adjRNEcETEX071Q0Q5KfnkBi46f+5Nh6pUAWig=",
+        "sourceUrl": "https://github.com/intro-skipper/segment-editor-plugin/releases/download/v12.0.24.0/segment-editor-plugin-v12.0.24.0.zip",
+        "targetAbi": "12.4.0.0",
+        "timestamp": "2026-12-27T11:11:02Z",
+        "version": "12.0.24.0"
+      },
       {
         "changelog": "- See the full changelog at [GitHub](https://github.com/intro-skipper/segment-editor-plugin/blob/master/CHANGELOG.md)",
         "checksum": "5f7df50387fe68857319d41597fa62a0",
@@ -12300,6 +12400,295 @@
         "targetAbi": "12.0.0.0",
         "timestamp": "2026-09-16T05:25:17Z",
         "version": "2.0.1.0"
+      }
+    ]
+  },
+  "YouTube": {
+    "category": "General",
+    "description": "YouTube downloads YouTube videos and playlists as audio or video, lets you review their details, and adds them to your music and home video libraries.",
+    "guid": "7323ea64-a200-4265-ab8f-e7ae27d06c38",
+    "imageUrl": "https://raw.githubusercontent.com/JPKribs/jellyfin-plugin-youtubeaudio/refs/heads/master/Jellyfin.Plugin.YouTubeAudio/Assets/Logo.png",
+    "overview": "Download YouTube audio and video into your libraries.",
+    "owner": "JPKribs",
+    "versions": [
+      {
+        "changelog": "\n## Changed\n- A live stream is not downloaded until it has ended. It shows why, and the queue goes on\n- A video cannot be changed or deleted while it is being imported\n- Watch and Dashboard show a playlist as off while its kind is off in Settings\n\n## Fixed\n- A line from yt-dlp that was not JSON could stop Jellyfin while a link was read. It is passed over\n- Turning audio or video off left its queued downloads running. They wait until it is on again\n- Deleting a download that was running left it running and its file in the cache. It stops, and its files are deleted\n- Import could hide the songs or videos that were waiting. It shows the kind that has something waiting\n- A playlist with private videos could go over the limit for approved users and be cut short. It is refused\n- What an interrupted import left behind could block a video for good. It is cleaned up\n- Songs were imported to a new folder when the music library's drive was missing. They wait in Import\n- A replaced video could keep its old details and poster. They are deleted with it\n- A subtitle YouTube refused left no note in Import. It leaves one\n- Uninstalling could bring back YouTube Audio 12.4.8.0. Old versions are removed when the server starts",
+        "checksum": "0dcdd21d73366c41ec1e66f76181e8d7",
+        "hash": "sha256-xcvFzgRSZmNU+eNJ7TbOZO566e504paRJciYTwmyIUQ=",
+        "sourceUrl": "https://github.com/JPKribs/jellyfin-plugin-youtubeaudio/releases/download/v12.4.9.1/jellyfin-plugin-youtubeaudio-12.4.9.1.zip",
+        "targetAbi": "12.4.0.0",
+        "timestamp": "2026-12-27T04:54:42Z",
+        "version": "12.4.9.1"
+      },
+      {
+        "changelog": "\n## Added\n- Video downloads, which save YouTube videos and playlists to a home video library as MP4, MKV, or WebM. Turn on Enable video in Settings to use them\n- Video folders, one per video, holding the video, an NFO file with its details, a 16:9 poster, and any subtitles\n- Watch, which checks YouTube playlists on a schedule and downloads what was added to them as audio or video\n- Import automatically, for songs and for videos, with a separate setting for what approved users download\n- A user page at /youtube that installs on a phone or computer as an app\n- Approved users for video, apart from the ones for audio\n- Update yt-dlp, a scheduled task that runs only when it is given a schedule\n\n## Changed\n- The plugin is named YouTube and has a new logo\n- Download and Queue are separate tools\n- Settings has three groups, Audio, Video, and System, that open and close. Audio and Video each have a switch, and their settings show only while it is on\n- A video whose name is already taken is left out of the queue, unless Replace duplicate videos is on\n- The old user page address leads to /youtube\n\n## Developer\n- The queue database is schema 7. Older releases can still open it\n- Adds the routes under YouTubeAudio/Videos and YouTubeAudio/Watches, and YouTube/Download/Access\n- Submitting a download takes a Kind of Audio or Video, and answers with how many duplicates were left out",
+        "checksum": "4209abe69ed4220a10af111ae333ec78",
+        "hash": "sha256-RYS7h/cu86RXN5AvPJWR3AmUWzBTMNnC0d4oMQfMWi0=",
+        "sourceUrl": "https://github.com/JPKribs/jellyfin-plugin-youtubeaudio/releases/download/v12.4.9.0/jellyfin-plugin-youtubeaudio-12.4.9.0.zip",
+        "targetAbi": "12.4.0.0",
+        "timestamp": "2026-12-26T23:22:18Z",
+        "version": "12.4.9.0"
+      },
+      {
+        "changelog": "\n## Changed\n- Apple Music answers are remembered for a day, and a full memory drops only its oldest answer instead of all of them\n\n## Fixed\n- A connection to Apple or a cover server that dropped partway left a song with none of the details found for it. Only that lookup is skipped, and the rest are saved\n\n## Developer\n- Uses Siphonophore.Stolon 12.4.39. ProcessRunner replaces the local code that ran the ffmpeg remux, ExpiringMap replaces the Apple Music cache, and CancellationChecks tells a timeout from a cancellation\n- Raises mkdocs-material to 9.8.3 and the CodeQL actions to 4.39.7",
+        "checksum": "6dc17a38d6881746015499aafda743a1",
+        "hash": "sha256-va/wkXCuLVvgEKIhbKqTYu53RlTRDRi4+Q3GqB8CAKQ=",
+        "sourceUrl": "https://github.com/JPKribs/jellyfin-plugin-youtubeaudio/releases/download/v12.4.8.0/jellyfin-plugin-youtubeaudio-12.4.8.0.zip",
+        "targetAbi": "12.4.0.0",
+        "timestamp": "2026-12-23T07:53:21Z",
+        "version": "12.4.8.0"
+      },
+      {
+        "changelog": "\n## Fixed\n- Choosing a picture with Set cover, Replace, or Select image in Import did nothing in Chromium based browsers. The chosen picture opens in the picker\n- Clicking Playlist export in Download to choose a file did nothing in Chromium based browsers. The chosen file is ready to queue\n\n## Developer\n- Uses Siphonophore.Stolon 12.4.38\n- Raises Microsoft.NET.Test.Sdk to 18.13.0 and the CodeQL actions to 4.39.6",
+        "checksum": "0ed9ff9ef36b5e879daf6127d8d58ef3",
+        "hash": "sha256-wnzB+ekYFFEni9Zd6v4wwLdGV9ayFfmXokLqQIosrt4=",
+        "sourceUrl": "https://github.com/JPKribs/jellyfin-plugin-youtubeaudio/releases/download/v12.4.7.3/jellyfin-plugin-youtubeaudio-12.4.7.3.zip",
+        "targetAbi": "12.4.0.0",
+        "timestamp": "2026-12-10T03:19:33Z",
+        "version": "12.4.7.3"
+      },
+      {
+        "changelog": "\n## Developer\n- Uses Siphonophore.Stolon 12.4.37",
+        "checksum": "26885094a9799444c4e8cf4866509fd4",
+        "hash": "sha256-6Z/uAjHscSHzT7zqtul3vGg/bFNSPJFoF4f+r0NuiuY=",
+        "sourceUrl": "https://github.com/JPKribs/jellyfin-plugin-youtubeaudio/releases/download/v12.4.7.2/jellyfin-plugin-youtubeaudio-12.4.7.2.zip",
+        "targetAbi": "12.4.0.0",
+        "timestamp": "2026-12-08T15:53:00Z",
+        "version": "12.4.7.2"
+      },
+      {
+        "changelog": "\n## Fixed\n- A catalog lookup, a cover, or a YouTube thumbnail was read into memory at any size. Each is capped at 10 MB, and a larger one is skipped so the song downloads without it\n- A server shutdown waited out a running cover crop and could race a playlist import that was adding songs. Both stop with the server, and the import carries on at the next start\n- A run of downloads matched on Apple Music read the whole library once per song. It reads it once per run\n\n## Developer\n- Uses Siphonophore.Stolon 12.4.34, whose StreamLimits.ReadCappedAsync caps every response body\n- Raises github/codeql-action to v4.39.5 and xunit.runner.visualstudio to 4.0.2\n- skills/code.md has the Inside Jellyfin rules, and skills/testing.md names NSubstitute for Jellyfin interfaces",
+        "checksum": "9d06f88db1bfbfda9f48efeb099fbea8",
+        "hash": "sha256-pxXKRp5v5G3RyVN3kHMwP5BUdGtTJ61U+KKsSfonKNA=",
+        "sourceUrl": "https://github.com/JPKribs/jellyfin-plugin-youtubeaudio/releases/download/v12.4.7.1/jellyfin-plugin-youtubeaudio-12.4.7.1.zip",
+        "targetAbi": "12.4.0.0",
+        "timestamp": "2026-12-08T00:31:09Z",
+        "version": "12.4.7.1"
+      },
+      {
+        "changelog": "\n## Added\n- A Dashboard with a card for the queue, the downloaded files, the music library, and the approved users\n\n## Changed\n- The pages are tools in a sidebar, Dashboard, Download, Import, Settings, and Troubleshooting, in place of tabs\n- Reset queue and Reset cache are in Troubleshooting\n- Every page takes Stolon's look, with an icon tile on each Settings section header\n- A selected file in Import is outlined in the accent color\n- Change link asks for the new link in a sidecar at the side of the page\n\n## Developer\n- Uses Siphonophore.Stolon 12.4.33 in place of JPKribs.Jellyfin.Base, restored from GitHub Packages through nuget.config\n- The Build, Test, and CodeQL workflows run their own jobs, which pass the token the Stolon restore needs",
+        "checksum": "201cb15bed154be11b80e78084906ab1",
+        "hash": "sha256-Rzw0mXnfY3JDFsXiFPJZjvPeAgjAkbuKsMc43UAGez4=",
+        "sourceUrl": "https://github.com/JPKribs/jellyfin-plugin-youtubeaudio/releases/download/v12.4.7.0/jellyfin-plugin-youtubeaudio-12.4.7.0.zip",
+        "targetAbi": "12.4.0.0",
+        "timestamp": "2026-12-02T03:36:16Z",
+        "version": "12.4.7.0"
+      },
+      {
+        "changelog": "\n## Changed\n- The server log stays quieter, with each download, match, import, and cover written at Debug\n\n## Developer\n- skills/logging.md sets how activity entries and server log lines are written",
+        "checksum": "b86693bc0967f93d6829697c58c7222b",
+        "hash": "sha256-bMfHq7UJ7yrLYZmbc5nK5OD//SZ8JwOiYoU9XHjFuS0=",
+        "sourceUrl": "https://github.com/JPKribs/jellyfin-plugin-youtubeaudio/releases/download/v12.4.6.1/jellyfin-plugin-youtubeaudio-12.4.6.1.zip",
+        "targetAbi": "12.4.0.0",
+        "timestamp": "2026-11-21T05:55:07Z",
+        "version": "12.4.6.1"
+      },
+      {
+        "changelog": "\n## Changed\n- The Queue unavailable and Not authorized messages on the user pages read without contractions\n- Refresh on the Queue and Import is an icon at the end of the bar with Select all, as on the other plugins\n\n## Developer\n- Uses JPKribs.Jellyfin.Base 12.4.3, after 12.4.1",
+        "checksum": "ab82ba9b764c4eb862ffc7bfa745cf54",
+        "hash": "sha256-mFIXQ5iAdLqxHMfvtR/QoKFVXmrMfT8vKWMyGj7vKFQ=",
+        "sourceUrl": "https://github.com/JPKribs/jellyfin-plugin-youtubeaudio/releases/download/v12.4.6.0/jellyfin-plugin-youtubeaudio-12.4.6.0.zip",
+        "targetAbi": "12.4.0.0",
+        "timestamp": "2026-11-21T02:15:26Z",
+        "version": "12.4.6.0"
+      },
+      {
+        "changelog": "\n## Added\n- Translations, which show the dashboard tabs, the user download page, and the public queue in the viewer's language, with Jellyfin's own words wherever Jellyfin has them\n\n## Changed\n- Every label, heading, button, and tab is in sentence case, as Jellyfin writes its own, such as Queue playlist and Embed cover art\n- Messages from the server, such as a refused link or the yt-dlp update result, follow the language of the page that asked for them\n- Lists, the Save bar, file and image pickers, the audio player, and dialogs show Base's own translated wording, such as Select all and Drop files here or click to select\n\n## Developer\n- Uses JPKribs.Jellyfin.Base 12.4.1, after 12.4.0. Base translates its own component text, so the plugin's keys that repeated it are gone, and BaseTranslations.RequestLanguage replaces the plugin's Accept-Language parser\n- Server messages read the X-Jellyfin-Plugin-Language header, then Accept-Language. The user download page and the public queue send the header\n- Localization/casing.json lists the words kept as written, such as YouTube, yt-dlp, and MP3, and AlbumArtist, ButtonSignIn, and HeaderDeleteItems take Case=\"sentence\"\n- GET /YouTubeAudio/Translations answers with BaseTranslations.Serve, as language, strings, and casing\n- The project is laid out as Api, Configuration, Web, Assets, Localization, Models, Services, and Utilities, with the screenshot kit and the end to end test under tools\n- skills/translations.md covers strings, casing, and server languages, and a test checks that every key the pages use has a string",
+        "checksum": "3c0ec765bce98fc6cd31baa4a8cddb30",
+        "hash": "sha256-6ULln57c+53ErS5HxYh2YD/oqLLQ2lugrcR9K+4EZZY=",
+        "sourceUrl": "https://github.com/JPKribs/jellyfin-plugin-youtubeaudio/releases/download/v12.4.5.0/jellyfin-plugin-youtubeaudio-12.4.5.0.zip",
+        "targetAbi": "12.4.0.0",
+        "timestamp": "2026-11-20T20:36:54Z",
+        "version": "12.4.5.0"
+      },
+      {
+        "changelog": "\n## Developer\n- Raises every GitHub Action in the workflows to its latest major version, pinned to a commit digest\n- Builds the docs with Python 3.15 and mkdocs-material 9.8.2\n- Renovate brings every update in one pull request, with Base on its own, and leaves the packages Jellyfin ships to the Jellyfin version",
+        "checksum": "e4c8bfff3a125e35743648ec645e96fe",
+        "hash": "sha256-aqbm2f2OgnSD9KeZnlHiOK7WxAjjCnAZ18MtD0qu508=",
+        "sourceUrl": "https://github.com/JPKribs/jellyfin-plugin-youtubeaudio/releases/download/v12.4.4.8/jellyfin-plugin-youtubeaudio-12.4.4.8.zip",
+        "targetAbi": "12.4.0.0",
+        "timestamp": "2026-11-19T21:57:03Z",
+        "version": "12.4.4.8"
+      },
+      {
+        "changelog": "\n## Developer\n- Uses JPKribs.Jellyfin.Base 2026.11.21, which keeps a scrolling Data Table's frame in view and an open card's body on the plain surface, with no local code to replace\n- Raises Microsoft.NET.Test.Sdk to 18.12.0, SQLitePCLRaw.bundle_e_sqlite3 to 2.1.14 and Xunit.SkippableFact to 1.5.85 in the tests\n- Pins every GitHub Action in the workflows to a commit digest",
+        "checksum": "e1628ff4786bd903872a45c28aed2067",
+        "hash": "sha256-z96Xw7bwxhRuFTJFYEhzOtdVROUQ7eHhKa3kROn+K04=",
+        "sourceUrl": "https://github.com/JPKribs/jellyfin-plugin-youtubeaudio/releases/download/v12.4.4.7/jellyfin-plugin-youtubeaudio-12.4.4.7.zip",
+        "targetAbi": "12.4.0.0",
+        "timestamp": "2026-11-19T21:01:23Z",
+        "version": "12.4.4.7"
+      },
+      {
+        "changelog": "\n## Fixed\n- The yt-dlp section on the Settings tab was titled Yt-dlp. It reads yt-dlp, as the tool spells it\n\n## Developer\n- Uses JPKribs.Jellyfin.Base 2026.11.20, which shows section and collapsible titles exactly as written in place of forced capitals, with no local copy to replace\n- Adds the screenshot kit in tools/screenshots, which captures every docs screenshot from the repository's own files with no Jellyfin server",
+        "checksum": "ad17722640ccc4d91339b3fa583535e3",
+        "hash": "sha256-R01CwORdvfzXu7hIQnRTtsU/vxKxdP6ULyLCFd7JTe0=",
+        "sourceUrl": "https://github.com/JPKribs/jellyfin-plugin-youtubeaudio/releases/download/v12.4.4.6/jellyfin-plugin-youtubeaudio-12.4.4.6.zip",
+        "targetAbi": "12.4.0.0",
+        "timestamp": "2026-11-16T09:41:30Z",
+        "version": "12.4.4.6"
+      },
+      {
+        "changelog": "\n## Changed\n- On the user download page a problem shows on a red error line, and View the Queue is a quieter button under Submit\n- The queue on the Download tab has count cards that filter it by status, and its search, selection, and Download and Delete buttons sit above the list\n- Change Link opens a dialog for the new YouTube link, and a match worth checking shows a Check Match badge\n- Playlist exports are chosen with a drop zone, and a library export lists its playlists with Select All\n- The Import tab selects files with the list's own Select All, Import, and Delete\n- The Album Art text order uses move buttons\n- Queue rows on the Download tab are media cards with their status in one column and Change Link in the top corner, and the playlist imports and the library song search match them\n- Add Library Songs sits beside the Playlist Imports in Progress list\n- Each file on the Import tab has its own audio player with a seek bar and time, and its cover in a picker with Set Cover and Replace\n- Bulk Updates on the Import tab has a Cover picker for Set Cover on Selected\n- The user page and Public Queue addresses are described in the documentation rather than listed in Settings\n- The user page suggests library artists and albums as you type, and the Public Queue filters by status with pills and lists songs in boxed rows\n- Every Save is the same full width Save Bar, with any other actions in a full width row above it\n- A song that is downloading shows Change Link turned off, so its status lines up with the other rows\n- Each file on the Import tab is a panel with its name, size, In Library badge, and buttons in the header, its cover beside fields that line up in every panel, and its player across the bottom, with the cover on top and one field per line on a phone\n\n## Fixed\n- The playlist checkboxes and the library song search on the Download tab keep their own widths\n- The Track and Year fields on the Import tab show four digits on a phone\n\n## Developer\n- Uses JPKribs.Jellyfin.Base 2026.11.19, with its base- class names, Filtered List, List, Checkbox List, Ordered List, File Picker, and Prompt Dialog in place of the hand built queue, import list, playlist picker, cover text list, file input, and link editor, and its Image Picker without Remove and disabled Media Card actions in place of the hidden Remove button and the missing Change Link\n- Uses Base's Media Card, Audio Player, Image Picker, Checkbox, Record List, and Pill Group in place of the hand built queue rows, preview player, cover button, cover text checkboxes, and Public Queue pills and rows\n- Stored times are written with Base's UtcTime\n- Adds starthere.md and the guides in skills/",
+        "checksum": "a08c08eda76d69b5660a77ae58929c1f",
+        "hash": "sha256-sJDYwkLUEtp79LDeiOAl7Xhh1jFX4YVKxz9Adl8+Xl8=",
+        "sourceUrl": "https://github.com/JPKribs/jellyfin-plugin-youtubeaudio/releases/download/v12.4.4.5/jellyfin-plugin-youtubeaudio-12.4.4.5.zip",
+        "targetAbi": "12.4.0.0",
+        "timestamp": "2026-11-16T07:39:35Z",
+        "version": "12.4.4.5"
+      },
+      {
+        "changelog": "\n## Fixed\n- The arrows on collapsible sections are back to their usual size\n\n## Developer\n- Uses JPKribs.Jellyfin.Base 2026.11.13.3",
+        "checksum": "d39dc4039133264cfb58021c6f5bce91",
+        "hash": "sha256-+LlUQmiZHcBpyDf/Xnkiuaw+IvJheF3y+cEzoiLPQtw=",
+        "sourceUrl": "https://github.com/JPKribs/jellyfin-plugin-youtubeaudio/releases/download/v12.4.4.4/jellyfin-plugin-youtubeaudio-12.4.4.4.zip",
+        "targetAbi": "12.4.0.0",
+        "timestamp": "2026-11-13T20:01:27Z",
+        "version": "12.4.4.4"
+      },
+      {
+        "changelog": "\n## Changed\n- No change to what the plugin does. It writes no activity log entries, so none needed the new shared shape.\n\n## Developer\n- Uses JPKribs.Jellyfin.Base 2026.11.13.2",
+        "checksum": "f88de9a19d538b00d031ce05e9b3598b",
+        "hash": "sha256-7csi5852YAX422B28fAKM0etgfPNfpXVqF32XJKxA6A=",
+        "sourceUrl": "https://github.com/JPKribs/jellyfin-plugin-youtubeaudio/releases/download/v12.4.4.3/jellyfin-plugin-youtubeaudio-12.4.4.3.zip",
+        "targetAbi": "12.4.0.0",
+        "timestamp": "2026-11-13T19:00:10Z",
+        "version": "12.4.4.3"
+      },
+      {
+        "changelog": "\n## Changed\n- The code and documentation are cleaned up with no change to what the plugin does\n- Built for Jellyfin 12.4. Servers on an earlier Jellyfin keep the previous release.\n\n## Developer\n- Removed unused copies of the screenshots from the plugin's Assets folder",
+        "checksum": "40c2f92326082835a74d61928ae2031e",
+        "hash": "sha256-GzxIg+lyplArOgksiBzcsiaqi0TBai4z+2gySxVfXQw=",
+        "sourceUrl": "https://github.com/JPKribs/jellyfin-plugin-youtubeaudio/releases/download/v12.4.4.2/jellyfin-plugin-youtubeaudio-12.4.4.2.zip",
+        "targetAbi": "12.4.0.0",
+        "timestamp": "2026-11-13T08:37:13Z",
+        "version": "12.4.4.2"
+      },
+      {
+        "changelog": "\n## Fixed\n- Admin pages show the reason the server gives for a refused action\n- Replacing a song whose file cannot be read is refused with a reason\n- Faster metadata matching after each download\n- The Apple Music search cache stays bounded\n\n## Developer\n- Built with JPKribs.Jellyfin.Base 2026.10.28.",
+        "checksum": "916125a423ac49b3ce5f2e27dbe71e08",
+        "hash": "sha256-hdje2EoagHEB2pD5eGMvc0o6Q/262cGZ2ur0GUIaSdQ=",
+        "sourceUrl": "https://github.com/JPKribs/jellyfin-plugin-youtubeaudio/releases/download/v12.2.4.1/jellyfin-plugin-youtubeaudio-12.2.4.1.zip",
+        "targetAbi": "12.2.0.0",
+        "timestamp": "2026-11-09T16:04:25Z",
+        "version": "12.2.4.1"
+      },
+      {
+        "changelog": "\n## Developer\n- Still built for Jellyfin 12.2 (target ABI 12.2.0.0, unchanged).\n- Updated test dependencies (Microsoft.NET.Test.Sdk 18.11, NSubstitute 6.2, xunit 2.9.3, xunit.runner.visualstudio 4.0.1).\n- Microsoft.Data.Sqlite.Core is now compiled against 10.0.11, the version Jellyfin 12.2 ships. It is not bundled, so nothing changes at runtime.\n- No user-facing changes in this release; the plugin works the same as 12.2.3.4.",
+        "checksum": "c2b84b3784dc1f03adef5c5f126e9ea3",
+        "hash": "sha256-Yin5hHde9g/LCAKXB7tx1i0xP+zuxfd4yz2423odhzg=",
+        "sourceUrl": "https://github.com/JPKribs/jellyfin-plugin-youtubeaudio/releases/download/v12.2.4.0/jellyfin-plugin-youtubeaudio-12.2.4.0.zip",
+        "targetAbi": "12.2.0.0",
+        "timestamp": "2026-10-19T23:14:34Z",
+        "version": "12.2.4.0"
+      },
+      {
+        "changelog": "\n## Security\n- yt-dlp and Deno downloads are checked against the SHA-256 checksums their releases publish, and a file that does not match is deleted instead of run.\n- YouTube links containing spaces, quotes or other characters that could add extra arguments to yt-dlp are refused, and only the cleaned-up link is passed to yt-dlp.\n- Approved users can queue at most 200 videos from one playlist link by default; change the limit under Settings > Approved Users.\n\n## Fixed\n- Importing a different song with the same title as one already on the album, such as a second \"Interlude\" with its own track number, no longer overwrites it; it is saved as \"Title (2)\".\n- Downloads can be cancelled from the Download tab, which also lets Update yt-dlp run without waiting for a large playlist to finish.\n- Failed and cancelled downloads no longer leave partial files in the cache, and leftovers are cleaned up when the server starts.\n- Reset Queue now deletes the cached files of the items it removes, and both resets stop running downloads first.\n- Deno is now kept up to date along with yt-dlp, on the same schedule and with the Update yt-dlp button.\n- Repairing a downloaded file with ffmpeg can no longer hang.\n- On Alpine and other musl-based systems the plugin downloads the musl build of yt-dlp, which runs there.\n- A yt-dlp or Deno copy that cannot start no longer makes every download fail; the update check logs it and carries on.\n- A damaged song in an album folder no longer stops other songs from being imported into it.\n\n## Developer\n- The publish workflow passes the release notes to the shell through environment variables.\n- The test project uses SQLitePCLRaw 2.1.13, which fixes a known SQLite vulnerability.\n- Updated JPKribs.Jellyfin.Base to 2026.10.19.",
+        "checksum": "e8ab178c598567b6a2b6a24483864ee2",
+        "hash": "sha256-RhvZ4o5ZvWVZW3ziae5CkFdeSt6O0auOaFYcfghsjCs=",
+        "sourceUrl": "https://github.com/JPKribs/jellyfin-plugin-youtubeaudio/releases/download/v12.2.3.4/jellyfin-plugin-youtubeaudio-12.2.3.4.zip",
+        "targetAbi": "12.2.0.0",
+        "timestamp": "2026-10-19T20:50:07Z",
+        "version": "12.2.3.4"
+      },
+      {
+        "changelog": "\n## Developer\n- Updated JPKribs.Jellyfin.Base to 2026.10.16.",
+        "checksum": "5cb787a3bbbd078c08a87ef5a31bc727",
+        "hash": "sha256-gniTazGLTX+E3/r6+1GfkTFyUvuYADEp/R1gQrK7z78=",
+        "sourceUrl": "https://github.com/JPKribs/jellyfin-plugin-youtubeaudio/releases/download/v12.2.3.3/jellyfin-plugin-youtubeaudio-12.2.3.3.zip",
+        "targetAbi": "12.2.0.0",
+        "timestamp": "2026-10-16T21:37:08Z",
+        "version": "12.2.3.3"
+      },
+      {
+        "changelog": "## Features\r\n- Replace a library song's audio with a different YouTube upload from the Download tab; it keeps the song's file, tags, cover and playlist places.\r\n- Choosing an album already in the library on the Import tab takes that album's cover.\r\n- Imports join existing artist and album folders whose names differ only in case, punctuation or year, and take that album's name and year.",
+        "checksum": "f053a096c601dc50f98ca487f2591e91",
+        "hash": "sha256-3pq/r5sgvbEQbg01MHZ02L+tsJIsm3OLcJKzL4NqvYs=",
+        "sourceUrl": "https://github.com/JPKribs/jellyfin-plugin-youtubeaudio/releases/download/v12.2.3.2/jellyfin-plugin-youtubeaudio-12.2.3.2.zip",
+        "targetAbi": "12.2.0.0",
+        "timestamp": "2026-10-14T16:06:50Z",
+        "version": "12.2.3.2"
+      },
+      {
+        "changelog": "## Features\r\n- Republishes 12.2.3.0, whose download did not match its checksum and could not install.",
+        "checksum": "400792e773aa2a97e8fa773c0dbc556a",
+        "hash": "sha256-IFPYWG8WA+UienrZ+qV0p7Pu9S5vTNaQ82i1fmS5y44=",
+        "sourceUrl": "https://github.com/JPKribs/jellyfin-plugin-youtubeaudio/releases/download/v12.2.3.1/jellyfin-plugin-youtubeaudio-12.2.3.1.zip",
+        "targetAbi": "12.2.0.0",
+        "timestamp": "2026-10-14T06:49:28Z",
+        "version": "12.2.3.1"
+      },
+      {
+        "changelog": "## Features\r\n- Import Spotify playlists exported with Exportify, one playlist as CSV or all of them as a ZIP.\r\n- Spotify imports embed Spotify's album cover and fill in the genre from Apple Music.\r\n- Playlist tracks with an ISRC are matched to their official YouTube upload by it first.\r\n- Generate a cover with the wand button on the Import tab; choose its text, order and colors in Settings → Album Art.\r\n- Composer credits are stored as separate composers.\r\n- Live, remix, cover, acoustic and instrumental versions are never matched unless the song's title names that version.",
+        "checksum": "19686815e47fbe440480b5ec0001ba10",
+        "hash": "sha256-HI78vGFYNF/o9BzQDI3d+JX+DpZ3ypuHoeaQb0JgKLs=",
+        "sourceUrl": "https://github.com/JPKribs/jellyfin-plugin-youtubeaudio/releases/download/v12.2.3.0/jellyfin-plugin-youtubeaudio-12.2.3.0.zip",
+        "targetAbi": "12.2.0.0",
+        "timestamp": "2026-10-14T06:42:46Z",
+        "version": "12.2.3.0"
+      },
+      {
+        "changelog": "## Features\r\n- When Apple Music has no cover, the album cover from the official YouTube Music track is used.\r\n- Re-pitched, sped-up, 8D and nightcore uploads are never matched.\r\n- Artists YouTube Music credits in another alphabet (such as Cyrillic) are matched by album or exact length.\r\n- Re-importing a playlist removes queued or failed songs your library now has.",
+        "checksum": "297de6cfbba3352d805173c1be8555d9",
+        "hash": "sha256-twtnrMAwYF1QFklkyCV6t4V06hpY5zJQ+8hF3clDPTc=",
+        "sourceUrl": "https://github.com/JPKribs/jellyfin-plugin-youtubeaudio/releases/download/v12.2.2.0/jellyfin-plugin-youtubeaudio-12.2.2.0.zip",
+        "targetAbi": "12.2.0.0",
+        "timestamp": "2026-10-14T04:07:00Z",
+        "version": "12.2.2.0"
+      },
+      {
+        "changelog": "## Features\r\n- YouTube matches must contain the song title, so another song by the same artist with a similar length is never downloaded instead.\r\n- Importing rescans only the imported songs' folders instead of the whole library.",
+        "checksum": "1ec29f9581a4028f3ca296c664621098",
+        "hash": "sha256-4QkhXCniNfLqyR2k4G3jNIVwGXFkYyxVHjnjN7MzezQ=",
+        "sourceUrl": "https://github.com/JPKribs/jellyfin-plugin-youtubeaudio/releases/download/v12.2.1.4/jellyfin-plugin-youtubeaudio-12.2.1.4.zip",
+        "targetAbi": "12.2.0.0",
+        "timestamp": "2026-10-14T02:13:20Z",
+        "version": "12.2.1.4"
+      },
+      {
+        "changelog": "## Features\r\n- Look up each download on Apple Music to fill in its title, album, album artist, year, track number and genre (Settings, on by default).\r\n- Embed the album cover from Apple Music in downloaded files (Settings, on by default).\r\n- Upload your own cover art on the Import tab, for one file or all selected files.\r\n- Songs already in your library are marked Already in your library on the Import tab.\r\n- Joint artist credits are stored as separate artists, and new imports reuse the library's spelling of an artist.\r\n- Playlist imports use the album's release date for its year.\r\n- Playlist tracks the regular YouTube search cannot match are looked up in YouTube Music's song results.",
+        "checksum": "6e18306295b47ded7a8fd28e26fb845f",
+        "hash": "sha256-2v/5hKJVluaE+tAZVXlB/zgBrssPIICMJVFZqzAgyXE=",
+        "sourceUrl": "https://github.com/JPKribs/jellyfin-plugin-youtubeaudio/releases/download/v12.2.1.3/jellyfin-plugin-youtubeaudio-12.2.1.3.zip",
+        "targetAbi": "12.2.0.0",
+        "timestamp": "2026-10-14T00:32:25Z",
+        "version": "12.2.1.3"
+      },
+      {
+        "changelog": "## Features\r\n- Change the YouTube link of any queued track from its queue row, keeping its details and playlist.\r\n- Better matching for classical tracks, and uploads by other performers are no longer picked.\r\n- Classical tracks already in your library are recognized even when tagged with only the movement name (or only the full work title), so they are not downloaded again.",
+        "checksum": "9d39bc38007d0273a77dfe94f666319b",
+        "hash": "sha256-7GtlUKakegOez65YvSVY4x2OzZUel1WpN1oj25T2+KQ=",
+        "sourceUrl": "https://github.com/JPKribs/jellyfin-plugin-youtubeaudio/releases/download/v12.2.1.2/jellyfin-plugin-youtubeaudio-12.2.1.2.zip",
+        "targetAbi": "12.2.0.0",
+        "timestamp": "2026-10-12T02:23:33Z",
+        "version": "12.2.1.2"
+      },
+      {
+        "changelog": "## Features\r\n- Preview downloaded tracks on the Import tab before importing them.\r\n- Genres are capitalized, split into separate genres, and standardized (for example alt-pop becomes Alternative and Pop).",
+        "checksum": "e56744b8dfdc7d800d673362ada72dc0",
+        "hash": "sha256-FnxUop4Z8GN/rEhKkuqsdJZktRIUx9FHYDvIL0Qyx4I=",
+        "sourceUrl": "https://github.com/JPKribs/jellyfin-plugin-youtubeaudio/releases/download/v12.2.1.1/jellyfin-plugin-youtubeaudio-12.2.1.1.zip",
+        "targetAbi": "12.2.0.0",
+        "timestamp": "2026-10-11T23:34:31Z",
+        "version": "12.2.1.1"
+      },
+      {
+        "changelog": "## Features\r\n- Import Apple Music playlists (text or XML export) and whole library exports; each track is matched to a YouTube upload at download time.\r\n- Imported playlists become private Jellyfin playlists for a chosen user, filled as songs reach the library, appended to and re-ordered when one of the same name exists.\r\n- Import cleanup groups album editions (Deluxe, Remastered, Bonus Track…), moves feat. artists into tags, skips songs already in the library or queue, and upgrades library singles to the album version.\r\n- Public read-only queue page at /YouTube/Queue for signed-in users.\r\n- yt-dlp and the Deno runtime it needs for YouTube are downloaded automatically, yt-dlp is kept up to date, and downloads YouTube temporarily refuses are retried.\r\n- Failed queue items can be retried from the Download tab.",
+        "checksum": "ca50604afd406c5bfd1c68c1acebf039",
+        "hash": "sha256-ZEYD4Iscsqdgul2aE14/7JHjQzosv79kQSy0ra51KeA=",
+        "sourceUrl": "https://github.com/JPKribs/jellyfin-plugin-youtubeaudio/releases/download/v12.2.1.0/jellyfin-plugin-youtubeaudio-12.2.1.0.zip",
+        "targetAbi": "12.2.0.0",
+        "timestamp": "2026-10-11T22:32:37Z",
+        "version": "12.2.1.0"
+      },
+      {
+        "changelog": "## Developer\r\n- Rebuilt for Jellyfin 12.0 on .NET 10, with the target ABI raised to 12.0.0.0\r\n- The dashboard menu entry now shows a icon instead of the generic folder\r\n- CI builds, tests, and CodeQL now run on .NET 10, and label sync has the token scope it needs",
+        "checksum": "5150fb081f386269fe24a6b5a7f8f0a2",
+        "hash": "sha256-XL9QdUloHAetCYEhzDDjg+r/mDv38a7iHSz9K/Yn/10=",
+        "sourceUrl": "https://github.com/JPKribs/jellyfin-plugin-youtubeaudio/releases/download/v12.0.0.0/jellyfin-plugin-youtubeaudio-12.0.0.0.zip",
+        "targetAbi": "12.0.0.0",
+        "timestamp": "2026-09-08T02:45:12Z",
+        "version": "12.0.0.0"
       }
     ]
   },
