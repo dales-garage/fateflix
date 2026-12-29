@@ -86,18 +86,18 @@
     "type": "github",
     "owner": "kiriwalawren",
     "repo": "nixflix",
-    "rev": "cbb720cb450ed39ecd720c3b99c867105df69b2a",
-    "narHash": "sha256-pQ/Bj6D2+lUQXYl96aBg80YnyANmDeA/rxJF98feEsw=",
-    "lastModified": 1798482823,
+    "rev": "707d3f976b18134d769a3b33d17fa7f6a3a02d76",
+    "narHash": "sha256-5fYNDVoAdI7JG3Og09LSeSI3TzUPvt6RIVLTe09R7Bw=",
+    "lastModified": 1798558535,
     "public": true
   },
   "nixpkgs": {
     "type": "github",
     "owner": "NixOS",
     "repo": "nixpkgs",
-    "rev": "08188e72276848880a783b2a36619fe3766f3173",
-    "narHash": "sha256-RyqXT19cGiIB62mtaHsO+FqelbvC+LbF0q211xQyCxY=",
-    "lastModified": 1798271609,
+    "rev": "c4761e97a7a1219b83355ea42658cecc5f6d9b40",
+    "narHash": "sha256-5MIUMnEVzI7fB5zVYtp7fVQCyDzDlwexov826oEZs/E=",
+    "lastModified": 1798465808,
     "public": true
   },
   "nixpkgs-host": {
@@ -113,9 +113,9 @@
     "type": "github",
     "owner": "NixOS",
     "repo": "nixpkgs",
-    "rev": "837ea46cfc0710e45176a6a60a9c46f02ec4fa78",
-    "narHash": "sha256-r+E0yFrUUbZTW06RArqh6bGH4eFXABFB/Frr15WXAzs=",
-    "lastModified": 1798492434,
+    "rev": "d1aefa98432cf36e54aac257badafbb045f3639a",
+    "narHash": "sha256-uJ3JlxSybXM/i/V1p10Je89tJlc7viQflyihTgOtgYA=",
+    "lastModified": 1798569544,
     "public": true
   },
   "quadlet-nix": {
