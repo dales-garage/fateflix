@@ -18,19 +18,19 @@
 }:
 let
   pname = "maintainerr";
-  version = "3.34.0";
+  version = "3.36.0";
 
   src = fetchFromGitHub {
     owner = "Maintainerr";
     repo = "Maintainerr";
     tag = "v${version}";
-    hash = "sha256-SQFyk3Dg0cN0H2UK85igzOiFszUgpFsIDS47R/Fs+Uw=";
+    hash = "sha256-V2yYs5yPOW7TGlcW9bOV0Uwfrxr5G8pMdtaaZlj42vw=";
   };
 
   offlineCache = yarn-berry_4.fetchYarnBerryDeps {
     inherit src;
     missingHashes = ./missing-hashes.json;
-    hash = "sha256-Pcb2kfXUKsrq+615hVYpLF2w7Y66fOcQnVGRcQ/HSQg=";
+    hash = "sha256-PQg0Utb4V8rHo+vACr/MyOps3drg4F7nyt+UXAHbMZs=";
   };
 in
 stdenv.mkDerivation {
