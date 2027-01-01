@@ -32,11 +32,11 @@
   },
   "recyclarr": {
     "type": "fixed",
-    "url": "https://github.com/recyclarr/recyclarr/releases/download/v9.3.0/recyclarr-linux-x64.tar.xz",
-    "sha256": "sha256-Q422FnvTfBBSxImfGPwR48GkRuYEkdv8cdyyAN70gPQ=",
+    "url": "https://github.com/recyclarr/recyclarr/releases/download/v9.4.0/recyclarr-linux-x64.tar.xz",
+    "sha256": "sha256-TvVudCcTKvJ5FIX4yq7332DchcfCjrDVbrS5mSACobc=",
     "unpack": "file",
-    "tag": "v9.3.0",
-    "version": "9.3.0"
+    "tag": "v9.4.0",
+    "version": "9.4.0"
   },
   "tautulli": {
     "type": "fixed",

@@ -20,10 +20,10 @@
       "whisparr": "1fd1933355beb07b2d7715acffb2ec741e056d3a33f92c6ac44ba4a600221e4a"
     },
     "flakeInputs": {
-      "sha256": "d3e49fc14a567ad236a60c692beb14c297645d697f37cab8dcc6e81d57276f22"
+      "sha256": "723b27035d6fae027c365cdd75863d6a029e6277b89bade5e0acf30dde4e4645"
     },
     "nixpkgs": {
-      "sha256": "800430ec36732129d4cf7b0dc2eab56b8205405884aed9b3ffda05d61311cd8d"
+      "sha256": "b5ab59bfedcd95d14934738248401e8d5c71f37e636538f87ceeb6abb096a9b8"
     },
     "packages": {
       "sha256": "32a5f2a54d247de1fdea7c1e64be1db0f0f0fd32529c5fc31ebbd2ba74b9820a"
